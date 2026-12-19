@@ -1,0 +1,84 @@
+// Service worker: caches the complete app shell so the page opens without internet.
+// Bump CACHE_VERSION whenever a cached file changes.
+
+const CACHE_VERSION = "game-room-v1";
+const APP_SHELL = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./config.js",
+  "./manifest.webmanifest",
+  "./client/app.js",
+  "./client/transport.js",
+  "./client/room-controller.js",
+  "./client/storage.js",
+  "./client/ui.js",
+  "./client/chat.js",
+  "./shared/protocol.js",
+  "./shared/room.js",
+  "./games/registry.js",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/maskable-512.png",
+  "./icons/apple-touch-icon.png",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_VERSION)
+      .then((cache) => cache.addAll(APP_SHELL))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key)),
+      ))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Server endpoints are never cached.
+  if (url.pathname === "/ws" || url.pathname === "/health") return;
+
+  // Page loads: try the network first so a new version can arrive, then fall
+  // back to the cached page when there is no internet.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put("./index.html", copy)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => caches.match("./index.html").then((cached) => cached || caches.match("./"))),
+    );
+    return;
+  }
+
+  // Static assets: cache first, then network. Everything here is bundled.
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      });
+    }),
+  );
+});

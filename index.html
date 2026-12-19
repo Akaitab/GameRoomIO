@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Game Room</title>
+  <meta name="description" content="Create or join a game room with a short code and chat with up to 16 players. No account needed.">
+  <meta name="theme-color" content="#312e81">
+  <meta name="color-scheme" content="light">
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Game Room">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Game Room home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="brand-name">Game Room</span>
+      </a>
+      <button id="leave-button" class="btn btn-ghost" type="button" hidden>Leave room</button>
+    </header>
+
+    <main id="main" class="main">
+      <section id="home-screen" class="screen home" aria-labelledby="home-title">
+        <div class="hero">
+          <p class="eyebrow">Up to 16 players</p>
+          <h1 id="home-title">A room for your crew.</h1>
+          <p class="hero-text">Create a room, share the code, and chat together. No account needed.</p>
+        </div>
+
+        <div class="card home-card">
+          <div class="segmented" role="tablist" aria-label="Room action">
+            <button id="tab-create" class="segment" type="button" role="tab" aria-selected="true" aria-controls="create-panel">Create room</button>
+            <button id="tab-join" class="segment" type="button" role="tab" aria-selected="false" aria-controls="join-panel" tabindex="-1">Join room</button>
+          </div>
+
+          <div id="home-alert" class="alert" role="alert" hidden></div>
+
+          <div id="create-panel" role="tabpanel" aria-labelledby="tab-create">
+            <form id="create-form" class="form" novalidate>
+              <div class="field">
+                <label for="create-nickname">Nickname</label>
+                <input
+                  id="create-nickname"
+                  name="nickname"
+                  type="text"
+                  maxlength="20"
+                  placeholder="e.g. Sam"
+                  autocomplete="nickname"
+                  autocapitalize="words"
+                  spellcheck="false"
+                  enterkeyhint="go"
+                >
+                <p class="hint">1 to 20 characters. Must be unique in the room.</p>
+              </div>
+              <button id="create-submit" class="btn btn-primary btn-block" type="submit">Create room</button>
+            </form>
+          </div>
+
+          <div id="join-panel" role="tabpanel" aria-labelledby="tab-join" hidden>
+            <form id="join-form" class="form" novalidate>
+              <div class="field">
+                <label for="join-code">Room code</label>
+                <input
+                  id="join-code"
+                  name="roomCode"
+                  type="text"
+                  maxlength="5"
+                  placeholder="K7M2P"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  autocorrect="off"
+                  spellcheck="false"
+                  enterkeyhint="next"
+                >
+                <p class="hint">5 characters. Room codes never use O, 0, I or 1.</p>
+              </div>
+              <div class="field">
+                <label for="join-nickname">Nickname</label>
+                <input
+                  id="join-nickname"
+                  name="nickname"
+                  type="text"
+                  maxlength="20"
+                  placeholder="e.g. Sam"
+                  autocomplete="nickname"
+                  autocapitalize="words"
+                  spellcheck="false"
+                  enterkeyhint="go"
+                >
+                <p class="hint">1 to 20 characters. Must be unique in the room.</p>
+              </div>
+              <button id="join-submit" class="btn btn-primary btn-block" type="submit">Join room</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section id="lobby-screen" class="screen lobby" aria-labelledby="lobby-title" hidden>
+        <h1 id="lobby-title" class="sr-only">Room lobby</h1>
+
+        <div class="lobby-code-card">
+          <div>
+            <p class="eyebrow">Room code</p>
+            <p id="room-code" class="room-code" aria-label="Room code">-----</p>
+          </div>
+          <div class="lobby-status">
+            <span id="connection-pill" class="pill" data-state="online">Connected</span>
+            <p class="lobby-tip">Share this code with your players.</p>
+          </div>
+        </div>
+
+        <div id="reconnect-banner" class="banner" role="status" hidden>Connection lost. Reconnecting...</div>
+
+        <div class="lobby-grid">
+          <section class="card players-card" aria-labelledby="players-title">
+            <div class="section-head">
+              <h2 id="players-title">Players</h2>
+              <span id="player-count" class="count-badge">0 / 16</span>
+            </div>
+            <ul id="player-list" class="player-list"></ul>
+          </section>
+
+          <section class="card chat-card" aria-labelledby="chat-title">
+            <div class="section-head">
+              <h2 id="chat-title">Chat</h2>
+              <span class="hint">Last 50 messages</span>
+            </div>
+
+            <ol id="chat-list" class="chat-list" role="log" aria-live="polite" aria-relevant="additions" aria-label="Room chat"></ol>
+
+            <form id="chat-form" class="chat-form" novalidate>
+              <div class="chat-row">
+                <label class="sr-only" for="chat-input">Message</label>
+                <input
+                  id="chat-input"
+                  name="message"
+                  type="text"
+                  maxlength="300"
+                  placeholder="Write a message..."
+                  autocomplete="off"
+                  autocapitalize="sentences"
+                  spellcheck="true"
+                  enterkeyhint="send"
+                >
+                <button id="chat-send" class="btn btn-primary" type="submit">Send</button>
+              </div>
+              <div class="chat-meta">
+                <span id="chat-error" class="chat-error" role="alert"></span>
+                <span id="chat-counter" class="char-count" aria-hidden="true">0 / 300</span>
+              </div>
+            </form>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="alert" aria-live="assertive" hidden></div>
+  </div>
+
+  <noscript>
+    <p class="noscript">Game Room needs JavaScript to work.</p>
+  </noscript>
+
+  <script type="module" src="./client/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,589 @@
+// Pure room and chat rules. This file runs in Node and in the browser.
+// It has no DOM, Node-only, network, timer, or storage code.
+//
+// The host keeps a plain JSON-serializable room record in memory.
+// Callers pass events in and receive deliveries/closes out. A transport layer
+// (WebSocket today, a phone hotspot host later) is responsible for moving them.
+
+import {
+  PROTOCOL,
+  ERROR_CODES,
+  ERROR_MESSAGES,
+  CLIENT_MESSAGE_TYPES,
+  SERVER_MESSAGE_TYPES,
+  CLOSE_CODES,
+} from "./protocol.js";
+
+export class RoomError extends Error {
+  constructor(code, message = ERROR_MESSAGES[code] || ERROR_MESSAGES[ERROR_CODES.INTERNAL]) {
+    super(message);
+    this.name = "RoomError";
+    this.code = code;
+  }
+}
+
+function fail(code, message) {
+  throw new RoomError(code, message);
+}
+
+function defaultMakeToken() {
+  const webCrypto = globalThis.crypto;
+  if (webCrypto && typeof webCrypto.getRandomValues === "function") {
+    const bytes = new Uint8Array(24);
+    webCrypto.getRandomValues(bytes);
+    let token = "";
+    for (const byte of bytes) token += byte.toString(16).padStart(2, "0");
+    return token;
+  }
+  let token = "t";
+  for (let i = 0; i < 4; i += 1) token += Math.random().toString(36).slice(2);
+  return token;
+}
+
+export function normalizeRoomCode(value) {
+  if (typeof value !== "string") return "";
+  return value.trim().toUpperCase().replace(/\s+/g, "");
+}
+
+export function isRoomCodeFormat(value) {
+  const code = normalizeRoomCode(value);
+  if (code.length !== PROTOCOL.ROOM_CODE_LENGTH) return false;
+  for (const character of code) {
+    if (!PROTOCOL.ROOM_CODE_ALPHABET.includes(character)) return false;
+  }
+  return true;
+}
+
+export function generateRoomCode(random = Math.random) {
+  let code = "";
+  for (let i = 0; i < PROTOCOL.ROOM_CODE_LENGTH; i += 1) {
+    const value = typeof random === "function" ? Number(random()) : 0;
+    const safeValue = Number.isFinite(value) ? Math.min(Math.max(value, 0), 0.999999999) : 0;
+    const index = Math.floor(safeValue * PROTOCOL.ROOM_CODE_ALPHABET.length);
+    code += PROTOCOL.ROOM_CODE_ALPHABET[index];
+  }
+  return code;
+}
+
+function cleanNickname(value) {
+  if (typeof value !== "string") return null;
+  const nickname = value.trim();
+  const length = Array.from(nickname).length;
+  if (length < 1 || length > PROTOCOL.MAX_NICKNAME_LENGTH) return null;
+  // Names are plain text. Reject control characters so one name cannot break a list row.
+  if (/[\u0000-\u001f\u007f]/.test(nickname)) return null;
+  return nickname;
+}
+
+function makeOutput() {
+  return { deliveries: [], closes: [] };
+}
+
+function deliver(out, to, message) {
+  out.deliveries.push({ to, message });
+}
+
+function closeClient(out, to, code, reason) {
+  out.closes.push({ to, code, reason });
+}
+
+function publicPlayers(room) {
+  return room.players.map((player) => ({
+    id: player.id,
+    nickname: player.nickname,
+    connected: player.connected,
+    isOwner: player.id === room.ownerId,
+  }));
+}
+
+function publicRoom(room) {
+  return {
+    code: room.code,
+    ownerId: room.ownerId,
+    players: publicPlayers(room),
+    messages: room.messages.map((message) => ({ ...message })),
+    game: {
+      active: room.game.active,
+      id: room.game.id,
+      state: room.game.state === null ? null : JSON.parse(JSON.stringify(room.game.state)),
+    },
+  };
+}
+
+function welcomeMessage(room, player) {
+  return {
+    type: SERVER_MESSAGE_TYPES.WELCOME,
+    playerId: player.id,
+    token: player.token,
+    room: publicRoom(room),
+  };
+}
+
+function playersMessage(room) {
+  return {
+    type: SERVER_MESSAGE_TYPES.PLAYERS,
+    ownerId: room.ownerId,
+    players: publicPlayers(room),
+  };
+}
+
+export function createRoomHost(options = {}) {
+  const graceMs = Number.isFinite(options.graceMs) && options.graceMs >= 0
+    ? options.graceMs
+    : PROTOCOL.PLAYER_GRACE_MS;
+  const now = typeof options.now === "function" ? options.now : () => Date.now();
+  const random = typeof options.random === "function" ? options.random : Math.random;
+  const makeToken = typeof options.makeToken === "function" ? options.makeToken : defaultMakeToken;
+
+  // rooms and connections are plain objects. A room record can be serialized as JSON.
+  const rooms = Object.create(null);
+  const connections = Object.create(null);
+
+  function createRoomRecord(code, createdAt) {
+    return {
+      code,
+      ownerId: null,
+      players: [],
+      messages: [],
+      nextPlayerNumber: 1,
+      nextMessageNumber: 1,
+      createdAt,
+      game: { active: false, id: null, state: null },
+    };
+  }
+
+  function uniqueToken(room) {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const token = makeToken();
+      if (typeof token === "string" && token.length > 0 && !room.players.some((p) => p.token === token)) {
+        return token;
+      }
+    }
+    return `${defaultMakeToken()}-${room.nextPlayerNumber}-${room.code}`;
+  }
+
+  function newPlayer(room, nickname, at) {
+    const player = {
+      id: `p${room.nextPlayerNumber}`,
+      nickname,
+      token: uniqueToken(room),
+      connected: false,
+      clientId: null,
+      disconnectedAt: null,
+      joinedAt: at,
+      chatTimes: [],
+    };
+    room.nextPlayerNumber += 1;
+    room.players.push(player);
+    return player;
+  }
+
+  function bindConnection(clientId, room, player) {
+    connections[clientId] = { roomCode: room.code, playerId: player.id };
+    player.clientId = clientId;
+    player.connected = true;
+    player.disconnectedAt = null;
+  }
+
+  function unbindConnection(room, player) {
+    if (!player.clientId) return;
+    const mapping = connections[player.clientId];
+    if (mapping && mapping.roomCode === room.code && mapping.playerId === player.id) {
+      delete connections[player.clientId];
+    }
+    player.clientId = null;
+  }
+
+  function removePlayer(room, player) {
+    unbindConnection(room, player);
+    room.players = room.players.filter((item) => item.id !== player.id);
+  }
+
+  function addMessage(room, message) {
+    room.messages.push(message);
+    while (room.messages.length > PROTOCOL.CHAT_HISTORY_LIMIT) room.messages.shift();
+    return message;
+  }
+
+  function addSystemMessage(room, text, at) {
+    const message = {
+      id: `m${room.nextMessageNumber}`,
+      kind: "system",
+      text,
+      at,
+    };
+    room.nextMessageNumber += 1;
+    return addMessage(room, message);
+  }
+
+  function addChatMessage(room, player, text, at) {
+    const message = {
+      id: `m${room.nextMessageNumber}`,
+      kind: "chat",
+      playerId: player.id,
+      nickname: player.nickname,
+      text,
+      at,
+    };
+    room.nextMessageNumber += 1;
+    return addMessage(room, message);
+  }
+
+  function broadcastPlayers(room, out, exceptClientId = null) {
+    if (room.players.length === 0) return;
+    const message = playersMessage(room);
+    for (const player of room.players) {
+      if (player.connected && player.clientId && player.clientId !== exceptClientId) {
+        deliver(out, player.clientId, message);
+      }
+    }
+  }
+
+  function broadcastMessage(room, message, out, exceptClientId = null) {
+    for (const player of room.players) {
+      if (player.connected && player.clientId && player.clientId !== exceptClientId) {
+        deliver(out, player.clientId, message);
+      }
+    }
+  }
+
+  function nextOwner(room) {
+    if (room.players.length === 0) return null;
+    // Prefer the next connected player in join order. If nobody is connected,
+    // keep ownership with the next slot in join order so it can resume later.
+    return room.players.find((player) => player.connected) || room.players[0];
+  }
+
+  function transferOwnership(room, at, out) {
+    const owner = nextOwner(room);
+    room.ownerId = owner ? owner.id : null;
+    if (!owner) return;
+    const note = addSystemMessage(room, `${owner.nickname} is now the room owner.`, at);
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+  }
+
+  function forgetRoomIfEmpty(room) {
+    if (room.players.length === 0) {
+      delete rooms[room.code];
+      return true;
+    }
+    return false;
+  }
+
+  // Remove players whose reconnect grace period has ended.
+  function sweepExpired(at, out) {
+    for (const code of Object.keys(rooms)) {
+      const room = rooms[code];
+      if (!room) continue;
+      const expired = room.players.filter(
+        (player) => !player.connected
+          && player.disconnectedAt !== null
+          && at - player.disconnectedAt >= graceMs,
+      );
+
+      for (const player of expired) {
+        const wasOwner = room.ownerId === player.id;
+        removePlayer(room, player);
+        const note = addSystemMessage(room, `${player.nickname} left.`, at);
+        broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+
+        if (wasOwner && room.players.length > 0) transferOwnership(room, at, out);
+        if (forgetRoomIfEmpty(room)) continue;
+        broadcastPlayers(room, out);
+      }
+    }
+  }
+
+  function requireMembership(clientId) {
+    const mapping = connections[clientId];
+    if (!mapping) fail(ERROR_CODES.NOT_IN_ROOM);
+    const room = rooms[mapping.roomCode];
+    if (!room) {
+      delete connections[clientId];
+      fail(ERROR_CODES.NOT_IN_ROOM);
+    }
+    const player = room.players.find((item) => item.id === mapping.playerId);
+    if (!player || player.clientId !== clientId) {
+      delete connections[clientId];
+      fail(ERROR_CODES.NOT_IN_ROOM);
+    }
+    return { room, player };
+  }
+
+  function handleCreate(clientId, message, at, out) {
+    if (connections[clientId]) fail(ERROR_CODES.ALREADY_IN_ROOM);
+    const nickname = cleanNickname(message.nickname);
+    if (!nickname) fail(ERROR_CODES.INVALID_NICKNAME);
+
+    let code = null;
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const candidate = generateRoomCode(random);
+      if (!rooms[candidate]) {
+        code = candidate;
+        break;
+      }
+    }
+    if (!code) fail(ERROR_CODES.ROOM_CODE_EXHAUSTED);
+
+    const room = createRoomRecord(code, at);
+    rooms[code] = room;
+    const player = newPlayer(room, nickname, at);
+    room.ownerId = player.id;
+    bindConnection(clientId, room, player);
+    addSystemMessage(room, `${nickname} created the room.`, at);
+    deliver(out, clientId, welcomeMessage(room, player));
+  }
+
+  function resumePlayer(clientId, room, player, at, out) {
+    const wasConnected = player.connected;
+    const oldClientId = player.clientId;
+
+    if (oldClientId && oldClientId !== clientId) {
+      const oldMapping = connections[oldClientId];
+      if (oldMapping && oldMapping.roomCode === room.code && oldMapping.playerId === player.id) {
+        delete connections[oldClientId];
+      }
+      closeClient(out, oldClientId, CLOSE_CODES.REPLACED, "Session resumed in another tab.");
+    }
+
+    bindConnection(clientId, room, player);
+
+    if (!wasConnected) {
+      const note = addSystemMessage(room, `${player.nickname} reconnected.`, at);
+      deliver(out, clientId, welcomeMessage(room, player));
+      broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out, clientId);
+      broadcastPlayers(room, out, clientId);
+    } else {
+      // The player was still connected elsewhere (for example, a second tab).
+      deliver(out, clientId, welcomeMessage(room, player));
+    }
+  }
+
+  function handleJoin(clientId, message, at, out) {
+    if (connections[clientId]) fail(ERROR_CODES.ALREADY_IN_ROOM);
+
+    const code = normalizeRoomCode(message.roomCode);
+    const room = isRoomCodeFormat(code) ? rooms[code] : null;
+    if (!room) fail(ERROR_CODES.ROOM_NOT_FOUND);
+
+    const token = typeof message.token === "string" && message.token.length > 0 ? message.token : null;
+    const returning = token ? room.players.find((player) => player.token === token) : null;
+    if (returning) {
+      // A valid token keeps the player's slot, even when the room is full.
+      resumePlayer(clientId, room, returning, at, out);
+      return;
+    }
+
+    const nickname = cleanNickname(message.nickname);
+    if (!nickname) fail(ERROR_CODES.INVALID_NICKNAME);
+    if (room.players.length >= PROTOCOL.MAX_PLAYERS) fail(ERROR_CODES.ROOM_FULL);
+    const lowerNickname = nickname.toLowerCase();
+    if (room.players.some((player) => player.nickname.toLowerCase() === lowerNickname)) {
+      fail(ERROR_CODES.NICKNAME_TAKEN);
+    }
+
+    const player = newPlayer(room, nickname, at);
+    bindConnection(clientId, room, player);
+    const note = addSystemMessage(room, `${nickname} joined.`, at);
+    deliver(out, clientId, welcomeMessage(room, player));
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out, clientId);
+    broadcastPlayers(room, out, clientId);
+  }
+
+  function handleLeave(clientId, at, out) {
+    const { room, player } = requireMembership(clientId);
+    const wasOwner = room.ownerId === player.id;
+
+    removePlayer(room, player);
+    deliver(out, clientId, { type: SERVER_MESSAGE_TYPES.LEFT });
+    const note = addSystemMessage(room, `${player.nickname} left.`, at);
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+
+    if (wasOwner && room.players.length > 0) transferOwnership(room, at, out);
+    if (forgetRoomIfEmpty(room)) return;
+    broadcastPlayers(room, out);
+  }
+
+  function handleKick(clientId, message, at, out) {
+    const { room, player: actor } = requireMembership(clientId);
+    if (room.ownerId !== actor.id) fail(ERROR_CODES.NOT_OWNER);
+
+    const targetId = typeof message.playerId === "string" ? message.playerId : "";
+    const target = room.players.find((player) => player.id === targetId);
+    if (!target) fail(ERROR_CODES.PLAYER_NOT_FOUND);
+    if (target.id === actor.id) fail(ERROR_CODES.CANNOT_KICK_SELF);
+
+    const targetClientId = target.clientId;
+    removePlayer(room, target);
+    const note = addSystemMessage(room, `${target.nickname} was kicked.`, at);
+
+    if (targetClientId) {
+      deliver(out, targetClientId, {
+        type: SERVER_MESSAGE_TYPES.KICKED,
+        message: "You were kicked from the room by the owner.",
+      });
+      closeClient(out, targetClientId, CLOSE_CODES.KICKED, "Kicked from the room.");
+    }
+
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+    broadcastPlayers(room, out, targetClientId);
+  }
+
+  function handleChat(clientId, message, at, out) {
+    const { room, player } = requireMembership(clientId);
+    const text = typeof message.text === "string" ? message.text.trim() : "";
+    if (text.length < 1 || text.length > PROTOCOL.MAX_CHAT_LENGTH) {
+      fail(ERROR_CODES.INVALID_CHAT);
+    }
+
+    const cutoff = at - PROTOCOL.CHAT_RATE_WINDOW_MS;
+    player.chatTimes = (Array.isArray(player.chatTimes) ? player.chatTimes : [])
+      .filter((timestamp) => typeof timestamp === "number" && timestamp > cutoff);
+    if (player.chatTimes.length >= PROTOCOL.CHAT_RATE_LIMIT) {
+      fail(ERROR_CODES.RATE_LIMITED);
+    }
+    player.chatTimes.push(at);
+
+    const note = addChatMessage(room, player, text, at);
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.CHAT, message: note }, out);
+  }
+
+  function handleGameEvent(clientId, _message, _at, _out) {
+    const { room } = requireMembership(clientId);
+    // No game is registered in this version. room.game is reserved for a game
+    // module and uses the same transport when one is added later.
+    if (!room.game.active) fail(ERROR_CODES.GAME_NOT_ACTIVE);
+    fail(ERROR_CODES.GAME_NOT_ACTIVE, "Game integration is not installed.");
+  }
+
+  function handle(clientId, message, atOverride) {
+    const at = typeof atOverride === "number" ? atOverride : now();
+    const out = makeOutput();
+
+    try {
+      // Expire due slots before any event, so a late resume cannot take a slot
+      // that should already be free and a new join sees the real player list.
+      sweepExpired(at, out);
+
+      if (!message || typeof message !== "object" || Array.isArray(message)) {
+        fail(ERROR_CODES.BAD_MESSAGE);
+      }
+
+      switch (message.type) {
+        case CLIENT_MESSAGE_TYPES.CREATE:
+          handleCreate(clientId, message, at, out);
+          break;
+        case CLIENT_MESSAGE_TYPES.JOIN:
+          handleJoin(clientId, message, at, out);
+          break;
+        case CLIENT_MESSAGE_TYPES.LEAVE:
+          handleLeave(clientId, at, out);
+          break;
+        case CLIENT_MESSAGE_TYPES.CHAT:
+          handleChat(clientId, message, at, out);
+          break;
+        case CLIENT_MESSAGE_TYPES.KICK:
+          handleKick(clientId, message, at, out);
+          break;
+        case CLIENT_MESSAGE_TYPES.GAME_EVENT:
+          handleGameEvent(clientId, message, at, out);
+          break;
+        default:
+          fail(ERROR_CODES.BAD_MESSAGE);
+      }
+    } catch (error) {
+      if (error instanceof RoomError) {
+        deliver(out, clientId, {
+          type: SERVER_MESSAGE_TYPES.ERROR,
+          code: error.code,
+          message: error.message,
+        });
+      } else {
+        if (typeof options.onError === "function") options.onError(error);
+        deliver(out, clientId, {
+          type: SERVER_MESSAGE_TYPES.ERROR,
+          code: ERROR_CODES.INTERNAL,
+          message: ERROR_MESSAGES[ERROR_CODES.INTERNAL],
+        });
+      }
+    }
+
+    return out;
+  }
+
+  // Called by the transport when a socket closes without an explicit leave.
+  function disconnect(clientId, atOverride) {
+    const at = typeof atOverride === "number" ? atOverride : now();
+    const out = makeOutput();
+    const mapping = connections[clientId];
+    if (!mapping) return out;
+
+    delete connections[clientId];
+    const room = rooms[mapping.roomCode];
+    if (!room) return out;
+    const player = room.players.find((item) => item.id === mapping.playerId);
+    if (!player || player.clientId !== clientId) return out;
+
+    player.clientId = null;
+    player.connected = false;
+    player.disconnectedAt = at;
+
+    const note = addSystemMessage(room, `${player.nickname} disconnected.`, at);
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+    broadcastPlayers(room, out);
+    return out;
+  }
+
+  // Called on a timer (and before each event) to remove expired disconnected slots.
+  function sweep(atOverride) {
+    const at = typeof atOverride === "number" ? atOverride : now();
+    const out = makeOutput();
+    try {
+      sweepExpired(at, out);
+    } catch (error) {
+      if (typeof options.onError === "function") options.onError(error);
+    }
+    return out;
+  }
+
+  function getRoomCount() {
+    return Object.keys(rooms).length;
+  }
+
+  function getRoomCodes() {
+    return Object.keys(rooms).sort();
+  }
+
+  // Read-only plain data for diagnostics and tests. Does not include tokens.
+  function inspectRooms() {
+    const result = {};
+    for (const code of Object.keys(rooms)) {
+      const room = rooms[code];
+      result[code] = {
+        code: room.code,
+        ownerId: room.ownerId,
+        players: room.players.map((player) => ({
+          id: player.id,
+          nickname: player.nickname,
+          connected: player.connected,
+          disconnectedAt: player.disconnectedAt,
+          chatTimes: [...player.chatTimes],
+        })),
+        messages: room.messages.map((message) => ({ ...message })),
+        game: { ...room.game },
+        createdAt: room.createdAt,
+      };
+    }
+    return result;
+  }
+
+  return {
+    handle,
+    disconnect,
+    sweep,
+    getRoomCount,
+    getRoomCodes,
+    inspectRooms,
+    graceMs,
+  };
+}
