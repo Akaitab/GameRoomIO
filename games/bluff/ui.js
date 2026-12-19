@@ -1,3 +1,4 @@
+import { renderAvatarSvg } from "../../client/avatar.js";
 // Browser-only UI for Bluff.
 // Uses DOM APIs and textContent only (never innerHTML). All images are local offline assets.
 
@@ -516,6 +517,12 @@ function createBluffUI() {
       if (view.phase === "playing" && view.currentTurnPlayerId === opp.id) {
         seat.classList.add("bluff-seat--turn");
       }
+
+      const roomPlayers = api && typeof api.getPlayers === "function" ? api.getPlayers() : [];
+      const rp = roomPlayers.find((r) => r.id === opp.id);
+      const seatAvatar = el("div", "bluff-seat-avatar");
+      seatAvatar.append(renderAvatarSvg(rp ? rp.skin : null, 36));
+      seat.append(seatAvatar);
 
       const pill = el("div", "bluff-seat-pill");
       pill.append(el("span", "bluff-seat-name", opp.nickname));

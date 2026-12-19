@@ -4,6 +4,7 @@
 import { createChatView } from "./chat.js";
 import { PROTOCOL } from "../shared/protocol.js";
 import { isRoomCodeFormat, normalizeRoomCode } from "../shared/room.js";
+import { SKIN_COLORS, EYE_NAMES, MOUTH_NAMES, loadSavedSkin, saveSkin, randomSkin, renderAvatarSvg } from "./avatar.js";
 
 function byId(id) {
   const element = document.getElementById(id);
@@ -93,6 +94,7 @@ export function createUI(handlers) {
   }
   let busyScope = null;
   let currentYouId = null;
+  let currentRoomPlayers = [];
   let connected = false;
   let toastTimer = null;
   let mountedGameId = null;
@@ -310,6 +312,7 @@ export function createUI(handlers) {
         sendEvent: (name, data) => handlers.onGameEvent(name, data),
         getView: () => currentGameView,
         getYouId: () => currentYouId,
+        getPlayers: () => currentRoomPlayers,
         isOwner: () => currentYouId === currentOwnerId,
         onBackToLobby: () => handlers.onStopGame(),
         onStartNewRound: () => handlers.onStartGame(mod.id),
@@ -402,6 +405,7 @@ export function createUI(handlers) {
 
   function updatePlayers(room, youId) {
     currentOwnerId = room.ownerId;
+    currentRoomPlayers = Array.isArray(room.players) ? room.players : [];
     renderPlayers(room, youId);
     syncGameBar(room, youId);
   }
@@ -426,6 +430,7 @@ export function createUI(handlers) {
     elements.leaveButton.hidden = false;
     currentYouId = youId;
     currentOwnerId = room.ownerId;
+    currentRoomPlayers = Array.isArray(room.players) ? room.players : [];
     elements.roomCode.textContent = room.code;
     renderPlayers(room, youId);
     syncGameBar(room, youId);

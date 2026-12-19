@@ -3,6 +3,7 @@
 
 import { IMPOSTER_EVENTS } from "./rules.js";
 import { imposterSound } from "./sound.js";
+import { renderAvatarSvg } from "../../client/avatar.js";
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -45,6 +46,18 @@ function createImposterUI() {
     }
   }
 
+  function skinForPlayer(playerId) {
+    const roomPlayers = api && typeof api.getPlayers === "function" ? api.getPlayers() : [];
+    const found = roomPlayers.find((r) => r.id === playerId);
+    return found ? found.skin : null;
+  }
+
+  function makeAvatarBadge(playerId, size = 34) {
+    const wrap = el("span", "uc-player-avatar");
+    wrap.append(renderAvatarSvg(skinForPlayer(playerId), size));
+    return wrap;
+  }
+
   function renderPanel(view) {
     const panel = refs.panel;
     panel.replaceChildren();
@@ -57,10 +70,12 @@ function createImposterUI() {
 
       const list = el("div", "uc-vote-grid");
       for (const p of view.players) {
-        const card = el("div", "uc-vote-btn");
+        const card = el("div", "uc-vote-btn uc-player-row");
         card.style.cursor = "default";
-        card.append(el("span", "uc-vote-name", p.nickname));
-        card.append(el("span", "uc-vote-meta", p.connected ? "In discussion" : "Offline"));
+        const info = el("div", "uc-player-info");
+        info.append(el("span", "uc-vote-name", p.nickname));
+        info.append(el("span", "uc-vote-meta", p.connected ? "In discussion" : "Offline"));
+        card.append(makeAvatarBadge(p.id, 34), info);
         list.append(card);
       }
       panel.append(list);
@@ -87,11 +102,13 @@ function createImposterUI() {
       const grid = el("div", "uc-vote-grid");
       for (const p of view.players) {
         if (p.status === "left") continue;
-        const btn = el("button", `uc-vote-btn${view.myVote === p.id ? " is-voted" : ""}`);
+        const btn = el("button", `uc-vote-btn uc-player-row${view.myVote === p.id ? " is-voted" : ""}`);
         btn.type = "button";
         btn.disabled = p.id === youId;
-        btn.append(el("span", "uc-vote-name", p.id === youId ? `${p.nickname} (You)` : p.nickname));
-        btn.append(el("span", "uc-vote-meta", `${p.voteCount} vote${p.voteCount === 1 ? "" : "s"}${p.hasVoted ? " • Voted" : ""}`));
+        const info = el("div", "uc-player-info");
+        info.append(el("span", "uc-vote-name", p.id === youId ? `${p.nickname} (You)` : p.nickname));
+        info.append(el("span", "uc-vote-meta", `${p.voteCount} vote${p.voteCount === 1 ? "" : "s"}${p.hasVoted ? " • Voted" : ""}`));
+        btn.append(makeAvatarBadge(p.id, 34), info);
         btn.addEventListener("click", () => {
           api.sendEvent(IMPOSTER_EVENTS.VOTE, { targetId: p.id });
         });
@@ -121,7 +138,13 @@ function createImposterUI() {
       const isParticipant = view.rps.playerIds.includes(youId);
 
       panel.append(el("h3", "", `Tie-Breaker: Rock-Paper-Scissors (Round ${view.rps.round})`));
-      panel.append(el("div", "uc-rps-versus", `${nameA}  VS  ${nameB}`));
+      const vs = el("div", "uc-rps-versus");
+      const sideA = el("span", "uc-rps-side");
+      sideA.append(makeAvatarBadge(idA, 32), el("span", "", nameA));
+      const sideB = el("span", "uc-rps-side");
+      sideB.append(el("span", "", nameB), makeAvatarBadge(idB, 32));
+      vs.append(sideA, el("span", "", "VS"), sideB);
+      panel.append(vs);
 
       if (view.rps.drawResult) {
         const cA = RPS_META[view.rps.drawResult[idA]] || { label: "?", emoji: "?" };
@@ -202,7 +225,10 @@ function createImposterUI() {
 
       const box = el("div", "uc-result-box");
       const row1 = el("div", "uc-result-row");
-      row1.append(el("span", "", "Imposter"), el("strong", "", imposter ? imposter.nickname : "?"));
+      const impTag = el("span", "uc-rps-side");
+      if (imposter) impTag.append(makeAvatarBadge(imposter.id, 26));
+      impTag.append(el("strong", "", imposter ? imposter.nickname : "?"));
+      row1.append(el("span", "", "Imposter"), impTag);
       const row2 = el("div", "uc-result-row");
       row2.append(el("span", "", "Main word"), el("strong", "", rv.civilianWord));
       const row3 = el("div", "uc-result-row");

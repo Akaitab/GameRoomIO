@@ -40,28 +40,22 @@
 
         <div class="card home-card">
           <div class="skin-builder" aria-label="Customize your character">
+            <div class="skin-arrow-col">
+              <button id="skin-color-prev" class="skin-arrow" type="button" aria-label="Previous color">‹</button>
+              <button id="skin-eyes-prev" class="skin-arrow" type="button" aria-label="Previous eyes">‹</button>
+              <button id="skin-mouth-prev" class="skin-arrow" type="button" aria-label="Previous mouth">‹</button>
+            </div>
             <div class="skin-preview-wrap">
               <div id="skin-preview" class="skin-preview"></div>
-              <button id="skin-random-btn" class="skin-random-btn" type="button" title="Randomize skin" aria-label="Randomize skin">Shuffle</button>
+              <button id="skin-random-btn" class="skin-random-btn" type="button" title="Randomize" aria-label="Randomize skin">🎲</button>
             </div>
-            <div class="skin-controls">
-              <div class="skin-row">
-                <button id="skin-color-prev" class="skin-arrow" type="button" aria-label="Previous color">‹</button>
-                <span class="skin-row-label">Color</span>
-                <button id="skin-color-next" class="skin-arrow" type="button" aria-label="Next color">›</button>
-              </div>
-              <div class="skin-row">
-                <button id="skin-eyes-prev" class="skin-arrow" type="button" aria-label="Previous eyes">‹</button>
-                <span id="skin-eyes-label" class="skin-row-label">Dots</span>
-                <button id="skin-eyes-next" class="skin-arrow" type="button" aria-label="Next eyes">›</button>
-              </div>
-              <div class="skin-row">
-                <button id="skin-mouth-prev" class="skin-arrow" type="button" aria-label="Previous mouth">‹</button>
-                <span id="skin-mouth-label" class="skin-row-label">Smile</span>
-                <button id="skin-mouth-next" class="skin-arrow" type="button" aria-label="Next mouth">›</button>
-              </div>
+            <div class="skin-arrow-col">
+              <button id="skin-color-next" class="skin-arrow" type="button" aria-label="Next color">›</button>
+              <button id="skin-eyes-next" class="skin-arrow" type="button" aria-label="Next eyes">›</button>
+              <button id="skin-mouth-next" class="skin-arrow" type="button" aria-label="Next mouth">›</button>
             </div>
           </div>
+
           <div class="segmented" role="tablist" aria-label="Room action">
             <button id="tab-create" class="segment" type="button" role="tab" aria-selected="true" aria-controls="create-panel">Create room</button>
             <button id="tab-join" class="segment" type="button" role="tab" aria-selected="false" aria-controls="join-panel" tabindex="-1">Join room</button>
