@@ -68,10 +68,8 @@ export function createUI(handlers) {
     skinColorNext: byId("skin-color-next"),
     skinEyesPrev: byId("skin-eyes-prev"),
     skinEyesNext: byId("skin-eyes-next"),
-    skinEyesLabel: byId("skin-eyes-label"),
     skinMouthPrev: byId("skin-mouth-prev"),
     skinMouthNext: byId("skin-mouth-next"),
-    skinMouthLabel: byId("skin-mouth-label"),
   };
 
   let homeMode = "create";
@@ -80,8 +78,6 @@ export function createUI(handlers) {
   function renderSkinBuilder() {
     if (!elements.skinPreview) return;
     elements.skinPreview.replaceChildren(renderAvatarSvg(currentSkin, 72));
-    if (elements.skinEyesLabel) elements.skinEyesLabel.textContent = EYE_NAMES[currentSkin.eyes];
-    if (elements.skinMouthLabel) elements.skinMouthLabel.textContent = MOUTH_NAMES[currentSkin.mouth];
     saveSkin(currentSkin);
   }
 
