@@ -1001,3 +1001,76 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Game module host & collapsible chat during active games */
+
+.lobby-game-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+}
+
+.lobby-game-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.lobby-game-info .hint {
+  margin: 2px 0 0;
+}
+
+.game-stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.game-stage-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.game-host {
+  min-width: 0;
+  width: 100%;
+}
+
+.lobby.is-in-game .lobby-code-card,
+.lobby.is-in-game .lobby-game-bar,
+.lobby.is-in-game .players-card {
+  display: none !important;
+}
+
+.lobby.is-in-game .lobby-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 12px;
+  align-items: start;
+}
+
+.lobby.is-in-game .chat-card {
+  max-height: 76vh;
+}
+
+@media (max-width: 900px) {
+  .lobby.is-in-game .lobby-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lobby.is-in-game .chat-card {
+    display: none;
+  }
+
+  .lobby.is-in-game.is-chat-open .chat-card {
+    display: flex;
+    max-height: 320px;
+  }
+}

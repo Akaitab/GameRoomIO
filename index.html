@@ -18,6 +18,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./games/bluff/bluff.css">
 </head>
 <body>
   <div class="app">
@@ -121,8 +122,28 @@
 
         <div id="reconnect-banner" class="banner" role="status" hidden>Connection lost. Reconnecting...</div>
 
-        <div class="lobby-grid">
-          <section class="card players-card" aria-labelledby="players-title">
+        <div id="lobby-game-bar" class="card lobby-game-bar">
+          <div class="lobby-game-info">
+            <h2 class="lobby-game-title">Bluff</h2>
+            <p id="lobby-game-hint" class="hint">2 to 16 players. Everyone in the room plays together.</p>
+          </div>
+          <div class="lobby-game-actions">
+            <button id="start-bluff-btn" class="btn btn-primary" type="button" hidden>Start Bluff</button>
+          </div>
+        </div>
+
+        <div id="game-stage-bar" class="game-stage-bar" hidden>
+          <span id="active-game-badge" class="pill" data-state="online">Playing Bluff</span>
+          <div class="game-stage-actions">
+            <button id="chat-toggle-btn" class="btn btn-ghost" type="button" aria-expanded="false">Chat</button>
+            <button id="back-to-lobby-btn" class="btn btn-ghost" type="button" hidden>End game</button>
+          </div>
+        </div>
+
+        <div id="lobby-grid" class="lobby-grid">
+          <div id="game-host" class="game-host" hidden></div>
+
+          <section id="players-card" class="card players-card" aria-labelledby="players-title">
             <div class="section-head">
               <h2 id="players-title">Players</h2>
               <span id="player-count" class="count-badge">0 / 16</span>
@@ -130,7 +151,7 @@
             <ul id="player-list" class="player-list"></ul>
           </section>
 
-          <section class="card chat-card" aria-labelledby="chat-title">
+          <section id="chat-card" class="card chat-card" aria-labelledby="chat-title">
             <div class="section-head">
               <h2 id="chat-title">Chat</h2>
               <span class="hint">Last 50 messages</span>

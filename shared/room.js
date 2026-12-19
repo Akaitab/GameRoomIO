@@ -96,26 +96,37 @@ function publicPlayers(room) {
   }));
 }
 
-function publicRoom(room) {
+function publicGameForViewer(room, viewerId, games) {
+  if (!room.game.active || !room.game.id) {
+    return { active: false, id: null, state: null };
+  }
+  const mod = games && games[room.game.id];
+  const view = mod && typeof mod.getPublicState === "function"
+    ? mod.getPublicState(room.game.state, viewerId)
+    : null;
+  return {
+    active: true,
+    id: room.game.id,
+    state: view === null || view === undefined ? null : JSON.parse(JSON.stringify(view)),
+  };
+}
+
+function publicRoom(room, viewerId, games) {
   return {
     code: room.code,
     ownerId: room.ownerId,
     players: publicPlayers(room),
     messages: room.messages.map((message) => ({ ...message })),
-    game: {
-      active: room.game.active,
-      id: room.game.id,
-      state: room.game.state === null ? null : JSON.parse(JSON.stringify(room.game.state)),
-    },
+    game: publicGameForViewer(room, viewerId, games),
   };
 }
 
-function welcomeMessage(room, player) {
+function welcomeMessage(room, player, games) {
   return {
     type: SERVER_MESSAGE_TYPES.WELCOME,
     playerId: player.id,
     token: player.token,
-    room: publicRoom(room),
+    room: publicRoom(room, player.id, games),
   };
 }
 
@@ -134,6 +145,7 @@ export function createRoomHost(options = {}) {
   const now = typeof options.now === "function" ? options.now : () => Date.now();
   const random = typeof options.random === "function" ? options.random : Math.random;
   const makeToken = typeof options.makeToken === "function" ? options.makeToken : defaultMakeToken;
+  const games = options.games && typeof options.games === "object" ? options.games : {};
 
   // rooms and connections are plain objects. A room record can be serialized as JSON.
   const rooms = Object.create(null);
@@ -247,6 +259,40 @@ export function createRoomHost(options = {}) {
     }
   }
 
+  function broadcastGameState(room, out) {
+    for (const player of room.players) {
+      if (player.connected && player.clientId) {
+        deliver(out, player.clientId, {
+          type: SERVER_MESSAGE_TYPES.GAME_STATE,
+          game: publicGameForViewer(room, player.id, games),
+        });
+      }
+    }
+  }
+
+  function gameContext(room, at) {
+    return {
+      players: room.players.map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        connected: p.connected,
+      })),
+      now: at,
+      random,
+    };
+  }
+
+  function notifyGamePlayerLeave(room, playerId, at, out) {
+    if (!room.game.active || !room.game.id) return;
+    const mod = games[room.game.id];
+    if (!mod || typeof mod.onPlayerLeave !== "function") return;
+    const result = mod.onPlayerLeave(room.game.state, playerId, { now: at });
+    if (result && result.changed) {
+      room.game.state = result.state;
+      broadcastGameState(room, out);
+    }
+  }
+
   function nextOwner(room) {
     if (room.players.length === 0) return null;
     // Prefer the next connected player in join order. If nobody is connected,
@@ -289,6 +335,7 @@ export function createRoomHost(options = {}) {
 
         if (wasOwner && room.players.length > 0) transferOwnership(room, at, out);
         if (forgetRoomIfEmpty(room)) continue;
+        notifyGamePlayerLeave(room, player.id, at, out);
         broadcastPlayers(room, out);
       }
     }
@@ -331,7 +378,7 @@ export function createRoomHost(options = {}) {
     room.ownerId = player.id;
     bindConnection(clientId, room, player);
     addSystemMessage(room, `${nickname} created the room.`, at);
-    deliver(out, clientId, welcomeMessage(room, player));
+    deliver(out, clientId, welcomeMessage(room, player, games));
   }
 
   function resumePlayer(clientId, room, player, at, out) {
@@ -350,12 +397,20 @@ export function createRoomHost(options = {}) {
 
     if (!wasConnected) {
       const note = addSystemMessage(room, `${player.nickname} reconnected.`, at);
-      deliver(out, clientId, welcomeMessage(room, player));
+      deliver(out, clientId, welcomeMessage(room, player, games));
       broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out, clientId);
       broadcastPlayers(room, out, clientId);
+      if (room.game.active && room.game.id) {
+        const mod = games[room.game.id];
+        if (mod && mod.tick) {
+          const synced = mod.tick(room.game.state, gameContext(room, at));
+          if (synced && synced.changed) room.game.state = synced.state;
+        }
+        broadcastGameState(room, out);
+      }
     } else {
       // The player was still connected elsewhere (for example, a second tab).
-      deliver(out, clientId, welcomeMessage(room, player));
+      deliver(out, clientId, welcomeMessage(room, player, games));
     }
   }
 
@@ -385,7 +440,7 @@ export function createRoomHost(options = {}) {
     const player = newPlayer(room, nickname, at);
     bindConnection(clientId, room, player);
     const note = addSystemMessage(room, `${nickname} joined.`, at);
-    deliver(out, clientId, welcomeMessage(room, player));
+    deliver(out, clientId, welcomeMessage(room, player, games));
     broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out, clientId);
     broadcastPlayers(room, out, clientId);
   }
@@ -401,6 +456,7 @@ export function createRoomHost(options = {}) {
 
     if (wasOwner && room.players.length > 0) transferOwnership(room, at, out);
     if (forgetRoomIfEmpty(room)) return;
+    notifyGamePlayerLeave(room, player.id, at, out);
     broadcastPlayers(room, out);
   }
 
@@ -426,6 +482,7 @@ export function createRoomHost(options = {}) {
     }
 
     broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+    notifyGamePlayerLeave(room, target.id, at, out);
     broadcastPlayers(room, out, targetClientId);
   }
 
@@ -448,12 +505,80 @@ export function createRoomHost(options = {}) {
     broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.CHAT, message: note }, out);
   }
 
-  function handleGameEvent(clientId, _message, _at, _out) {
-    const { room } = requireMembership(clientId);
-    // No game is registered in this version. room.game is reserved for a game
-    // module and uses the same transport when one is added later.
+  function handleGameStart(clientId, message, at, out) {
+    const { room, player } = requireMembership(clientId);
+    if (room.ownerId !== player.id) fail(ERROR_CODES.NOT_OWNER, "Only the room owner can start a game.");
+
+    const gameId = typeof message.gameId === "string" ? message.gameId : "";
+    const mod = games[gameId];
+    if (!mod) fail(ERROR_CODES.GAME_NOT_FOUND);
+
+    const minPlayers = Number.isFinite(mod.minPlayers) ? mod.minPlayers : 2;
+    const maxPlayers = Number.isFinite(mod.maxPlayers) ? mod.maxPlayers : PROTOCOL.MAX_PLAYERS;
+    if (room.players.length < minPlayers || room.players.length > maxPlayers) {
+      fail(
+        ERROR_CODES.INVALID_PLAYER_COUNT,
+        `${mod.title || gameId} requires ${minPlayers} to ${maxPlayers} players.`,
+      );
+    }
+
+    const initialState = mod.createInitialState({
+      ...gameContext(room, at),
+      options: message.options,
+    });
+    room.game = { active: true, id: mod.id, state: initialState };
+
+    const note = addSystemMessage(room, `${player.nickname} started ${mod.title || mod.id}.`, at);
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+    broadcastGameState(room, out);
+  }
+
+  function handleGameStop(clientId, at, out) {
+    const { room, player } = requireMembership(clientId);
     if (!room.game.active) fail(ERROR_CODES.GAME_NOT_ACTIVE);
-    fail(ERROR_CODES.GAME_NOT_ACTIVE, "Game integration is not installed.");
+    if (room.ownerId !== player.id && room.game.state?.phase !== "finished") {
+      fail(ERROR_CODES.NOT_OWNER, "Only the room owner can end the game.");
+    }
+    const previousId = room.game.id;
+    const mod = previousId ? games[previousId] : null;
+    room.game = { active: false, id: null, state: null };
+
+    const note = addSystemMessage(
+      room,
+      `${player.nickname} returned the room to the lobby${mod ? ` from ${mod.title}` : ""}.`,
+      at,
+    );
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+    broadcastGameState(room, out);
+  }
+
+  function handleGameEvent(clientId, message, at, out) {
+    const { room, player } = requireMembership(clientId);
+    if (!room.game.active || !room.game.id) fail(ERROR_CODES.GAME_NOT_ACTIVE);
+    const mod = games[room.game.id];
+    if (!mod || typeof mod.reduce !== "function") {
+      fail(ERROR_CODES.GAME_NOT_ACTIVE, "Game integration is not installed.");
+    }
+    const ev = message.event;
+    if (!ev || typeof ev !== "object" || typeof ev.name !== "string") {
+      fail(ERROR_CODES.BAD_MESSAGE, "Invalid game event.");
+    }
+    if (Array.isArray(mod.events) && !mod.events.includes(ev.name)) {
+      fail(ERROR_CODES.GAME_ERROR, `Unknown game event: ${ev.name}`);
+    }
+
+    let result;
+    try {
+      result = mod.reduce(
+        room.game.state,
+        { name: ev.name, from: player.id, data: ev.data },
+        gameContext(room, at),
+      );
+    } catch (error) {
+      fail(ERROR_CODES.GAME_ERROR, error && error.message ? error.message : "Invalid game action.");
+    }
+    room.game.state = result.state;
+    broadcastGameState(room, out);
   }
 
   function handle(clientId, message, atOverride) {
@@ -484,6 +609,12 @@ export function createRoomHost(options = {}) {
           break;
         case CLIENT_MESSAGE_TYPES.KICK:
           handleKick(clientId, message, at, out);
+          break;
+        case CLIENT_MESSAGE_TYPES.GAME_START:
+          handleGameStart(clientId, message, at, out);
+          break;
+        case CLIENT_MESSAGE_TYPES.GAME_STOP:
+          handleGameStop(clientId, at, out);
           break;
         case CLIENT_MESSAGE_TYPES.GAME_EVENT:
           handleGameEvent(clientId, message, at, out);
@@ -531,6 +662,9 @@ export function createRoomHost(options = {}) {
     const note = addSystemMessage(room, `${player.nickname} disconnected.`, at);
     broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
     broadcastPlayers(room, out);
+    if (room.game.active && room.game.id) {
+      broadcastGameState(room, out);
+    }
     return out;
   }
 
@@ -577,10 +711,32 @@ export function createRoomHost(options = {}) {
     return result;
   }
 
+  function tick(atOverride) {
+    const at = typeof atOverride === "number" ? atOverride : now();
+    const out = makeOutput();
+    try {
+      for (const code of Object.keys(rooms)) {
+        const room = rooms[code];
+        if (!room || !room.game.active || !room.game.id) continue;
+        const mod = games[room.game.id];
+        if (!mod || typeof mod.tick !== "function") continue;
+        const result = mod.tick(room.game.state, gameContext(room, at));
+        if (result && result.changed) {
+          room.game.state = result.state;
+          broadcastGameState(room, out);
+        }
+      }
+    } catch (error) {
+      if (typeof options.onError === "function") options.onError(error);
+    }
+    return out;
+  }
+
   return {
     handle,
     disconnect,
     sweep,
+    tick,
     getRoomCount,
     getRoomCodes,
     inspectRooms,

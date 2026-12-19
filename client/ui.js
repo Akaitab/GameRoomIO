@@ -49,6 +49,14 @@ export function createUI(handlers) {
     chatCounter: byId("chat-counter"),
     chatError: byId("chat-error"),
     toast: byId("toast"),
+    lobbyGameBar: byId("lobby-game-bar"),
+    lobbyGameHint: byId("lobby-game-hint"),
+    startBluffBtn: byId("start-bluff-btn"),
+    gameStageBar: byId("game-stage-bar"),
+    activeGameBadge: byId("active-game-badge"),
+    chatToggleBtn: byId("chat-toggle-btn"),
+    backToLobbyBtn: byId("back-to-lobby-btn"),
+    gameHost: byId("game-host"),
   };
 
   let homeMode = "create";
@@ -56,6 +64,11 @@ export function createUI(handlers) {
   let currentYouId = null;
   let connected = false;
   let toastTimer = null;
+  let mountedGameId = null;
+  let mountedGameModule = null;
+  let currentGameView = null;
+  let currentOwnerId = null;
+  let chatOpenInGame = false;
 
   const chat = createChatView({
     list: elements.chatList,
@@ -134,8 +147,12 @@ export function createUI(handlers) {
     elements.lobbyScreen.hidden = true;
     elements.homeScreen.hidden = false;
     elements.leaveButton.hidden = true;
+    unmountGame();
     currentYouId = null;
+    currentOwnerId = null;
     connected = false;
+    chatOpenInGame = false;
+    elements.lobbyScreen.classList.remove("is-in-game", "is-chat-open");
     chat.setEnabled(false);
     document.title = "Game Room";
   }
@@ -163,6 +180,87 @@ export function createUI(handlers) {
   function syncKickButtons() {
     const buttons = elements.playerList.querySelectorAll(".kick-button");
     for (const button of buttons) button.disabled = !connected;
+  }
+
+  function syncGameBar(room, youId) {
+    const isOwner = youId === room.ownerId;
+    const count = Array.isArray(room.players) ? room.players.length : 0;
+    const canStart = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
+    elements.startBluffBtn.hidden = !isOwner;
+    elements.startBluffBtn.disabled = !canStart || !connected;
+    if (isOwner) {
+      elements.lobbyGameHint.textContent = count < 2
+        ? "Waiting for at least 2 players to start Bluff."
+        : `Ready! ${count} players will play together.`;
+    } else {
+      elements.lobbyGameHint.textContent = "Waiting for the room owner to start Bluff.";
+    }
+    elements.backToLobbyBtn.hidden = !isOwner;
+  }
+
+  function unmountGame() {
+    if (mountedGameModule && mountedGameModule.ui && typeof mountedGameModule.ui.unmount === "function") {
+      try {
+        mountedGameModule.ui.unmount();
+      } catch {
+        // Ignore unmount errors when cleaning up.
+      }
+    }
+    mountedGameId = null;
+    mountedGameModule = null;
+    currentGameView = null;
+    elements.gameHost.replaceChildren();
+    elements.gameHost.hidden = true;
+    elements.gameStageBar.hidden = true;
+    elements.lobbyScreen.classList.remove("is-in-game", "is-chat-open");
+    elements.chatToggleBtn.setAttribute("aria-expanded", "false");
+    chatOpenInGame = false;
+  }
+
+  function updateGame(game, registry, room, youId) {
+    currentYouId = youId;
+    if (room) currentOwnerId = room.ownerId;
+    if (room) syncGameBar(room, youId);
+
+    if (!game || !game.active || !game.id) {
+      unmountGame();
+      if (room) document.title = `Room ${room.code} | Game Room`;
+      return;
+    }
+
+    const mod = registry && registry[game.id];
+    if (!mod || !mod.ui) {
+      unmountGame();
+      return;
+    }
+
+    currentGameView = game.state;
+    elements.gameHost.hidden = false;
+    elements.gameStageBar.hidden = false;
+    elements.lobbyScreen.classList.add("is-in-game");
+    elements.activeGameBadge.textContent = `Playing ${mod.title || mod.id}`;
+    elements.backToLobbyBtn.hidden = currentYouId !== currentOwnerId;
+    if (room) document.title = `${mod.title || mod.id} | Room ${room.code}`;
+
+    if (mountedGameId !== mod.id) {
+      unmountGame();
+      elements.gameHost.hidden = false;
+      elements.gameStageBar.hidden = false;
+      elements.lobbyScreen.classList.add("is-in-game");
+      mountedGameId = mod.id;
+      mountedGameModule = mod;
+      currentGameView = game.state;
+      mod.ui.mount(elements.gameHost, {
+        sendEvent: (name, data) => handlers.onGameEvent(name, data),
+        getView: () => currentGameView,
+        getYouId: () => currentYouId,
+        isOwner: () => currentYouId === currentOwnerId,
+        onBackToLobby: () => handlers.onStopGame(),
+        onStartNewRound: () => handlers.onStartGame(mod.id),
+      });
+    } else if (typeof mod.ui.update === "function") {
+      mod.ui.update(currentGameView);
+    }
   }
 
   function renderPlayers(room, youId) {
@@ -241,7 +339,9 @@ export function createUI(handlers) {
   }
 
   function updatePlayers(room, youId) {
+    currentOwnerId = room.ownerId;
     renderPlayers(room, youId);
+    syncGameBar(room, youId);
   }
 
   function setConnectionState(status) {
@@ -262,8 +362,10 @@ export function createUI(handlers) {
     elements.lobbyScreen.hidden = false;
     elements.leaveButton.hidden = false;
     currentYouId = youId;
+    currentOwnerId = room.ownerId;
     elements.roomCode.textContent = room.code;
     renderPlayers(room, youId);
+    syncGameBar(room, youId);
     chat.clearError();
     chat.render(room.messages, youId);
     setConnectionState("online");
@@ -346,6 +448,20 @@ export function createUI(handlers) {
     handlers.onLeave();
   });
 
+  elements.startBluffBtn.addEventListener("click", () => {
+    handlers.onStartGame("bluff");
+  });
+
+  elements.backToLobbyBtn.addEventListener("click", () => {
+    handlers.onStopGame();
+  });
+
+  elements.chatToggleBtn.addEventListener("click", () => {
+    chatOpenInGame = !chatOpenInGame;
+    elements.lobbyScreen.classList.toggle("is-chat-open", chatOpenInGame);
+    elements.chatToggleBtn.setAttribute("aria-expanded", String(chatOpenInGame));
+  });
+
   // Start on the home screen with the create tab selected.
   setHomeMode("create");
   syncHomeControls();
@@ -357,6 +473,7 @@ export function createUI(handlers) {
     showFormError,
     showLobby,
     updatePlayers,
+    updateGame,
     appendMessage,
     setHomeBusy,
     setConnectionState,

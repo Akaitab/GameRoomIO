@@ -17,6 +17,9 @@ import {
   makeLeave,
   makeChat,
   makeKick,
+  makeGameStart,
+  makeGameStop,
+  makeGameEvent,
 } from "../shared/protocol.js";
 
 const DEFAULT_STORAGE = {
@@ -29,7 +32,7 @@ const CONNECTION_ERROR_MESSAGE = "Cannot reach the room server. Check your conne
 const RESUME_ERROR_MESSAGE = "Could not reconnect to your room. Check your connection and try again.";
 const RECONNECT_BASE_MS = 400;
 const RECONNECT_MAX_MS = 5000;
-const KNOWN_EVENTS = ["busy", "joined", "players", "message", "error", "exit", "notice", "connection"];
+const KNOWN_EVENTS = ["busy", "joined", "players", "message", "game", "error", "exit", "notice", "connection"];
 
 export function createRoomController(options = {}) {
   const transportFactory = options.createTransport
@@ -351,10 +354,19 @@ export function createRoomController(options = {}) {
         handleServerError(message);
         break;
 
-      // Game messages are reserved for a future game module. No game UI exists
-      // in this version, so they are ignored here.
       case SERVER_MESSAGE_TYPES.GAME_EVENT:
+        break;
+
       case SERVER_MESSAGE_TYPES.GAME_STATE:
+        if (phase !== "inRoom" || !session) return;
+        if (message.game && typeof message.game === "object") {
+          session.room.game = message.game;
+          emit("game", {
+            game: message.game,
+            room: session.room,
+            youId: session.playerId,
+          });
+        }
         break;
 
       default:
@@ -511,6 +523,44 @@ export function createRoomController(options = {}) {
     pending = null;
   }
 
+  function sendWhenOpen(payload) {
+    if (phase !== "inRoom" || !session) return false;
+    if (!transport || !transport.isOpen()) {
+      emit("error", {
+        code: "NOT_CONNECTED",
+        message: "You are not connected. Wait for the connection to return.",
+        context: "room",
+      });
+      return false;
+    }
+    let sent = false;
+    try {
+      sent = transport.send(payload);
+    } catch {
+      sent = false;
+    }
+    if (!sent) {
+      emit("error", {
+        code: "NOT_CONNECTED",
+        message: "You are not connected. Wait for the connection to return.",
+        context: "room",
+      });
+    }
+    return sent;
+  }
+
+  function startGame(gameId, options) {
+    return sendWhenOpen(makeGameStart(String(gameId ?? ""), options));
+  }
+
+  function stopGame() {
+    return sendWhenOpen(makeGameStop());
+  }
+
+  function sendGameEvent(name, data) {
+    return sendWhenOpen(makeGameEvent({ name: String(name ?? ""), data }));
+  }
+
   return {
     on,
     boot,
@@ -519,6 +569,9 @@ export function createRoomController(options = {}) {
     leaveRoom,
     sendChat,
     kick,
+    startGame,
+    stopGame,
+    sendGameEvent,
     getState,
     destroy,
   };

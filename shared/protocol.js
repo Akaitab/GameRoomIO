@@ -19,6 +19,8 @@ export const CLIENT_MESSAGE_TYPES = Object.freeze({
   LEAVE: "leave",
   CHAT: "chat",
   KICK: "kick",
+  GAME_START: "game:start",
+  GAME_STOP: "game:stop",
   GAME_EVENT: "game:event",
 });
 
@@ -49,6 +51,10 @@ export const ERROR_CODES = Object.freeze({
   RATE_LIMITED: "RATE_LIMITED",
   ROOM_CODE_EXHAUSTED: "ROOM_CODE_EXHAUSTED",
   GAME_NOT_ACTIVE: "GAME_NOT_ACTIVE",
+  GAME_ALREADY_ACTIVE: "GAME_ALREADY_ACTIVE",
+  GAME_NOT_FOUND: "GAME_NOT_FOUND",
+  INVALID_PLAYER_COUNT: "INVALID_PLAYER_COUNT",
+  GAME_ERROR: "GAME_ERROR",
   INTERNAL: "INTERNAL",
 });
 
@@ -60,13 +66,17 @@ export const ERROR_MESSAGES = Object.freeze({
   [ERROR_CODES.INVALID_NICKNAME]: "Nickname must be 1 to 20 characters.",
   [ERROR_CODES.ALREADY_IN_ROOM]: "You are already in a room.",
   [ERROR_CODES.NOT_IN_ROOM]: "You are not in a room.",
-  [ERROR_CODES.NOT_OWNER]: "Only the room owner can kick players.",
+  [ERROR_CODES.NOT_OWNER]: "Only the room owner can do that.",
   [ERROR_CODES.CANNOT_KICK_SELF]: "You cannot kick yourself. Use Leave room instead.",
   [ERROR_CODES.PLAYER_NOT_FOUND]: "That player is no longer in the room.",
   [ERROR_CODES.INVALID_CHAT]: "Message must be 1 to 300 characters.",
   [ERROR_CODES.RATE_LIMITED]: "You are sending messages too fast. Wait a moment.",
   [ERROR_CODES.ROOM_CODE_EXHAUSTED]: "Could not create a room. Try again.",
   [ERROR_CODES.GAME_NOT_ACTIVE]: "No game is active in this room.",
+  [ERROR_CODES.GAME_ALREADY_ACTIVE]: "A game is already active in this room.",
+  [ERROR_CODES.GAME_NOT_FOUND]: "That game is not available.",
+  [ERROR_CODES.INVALID_PLAYER_COUNT]: "Wrong number of players to start this game.",
+  [ERROR_CODES.GAME_ERROR]: "Invalid game action.",
   [ERROR_CODES.INTERNAL]: "Something went wrong. Try again.",
 });
 
@@ -100,7 +110,16 @@ export function makeKick(playerId) {
   return { type: CLIENT_MESSAGE_TYPES.KICK, playerId };
 }
 
-// Reserved for game modules. The room host rejects this while no game is active.
+export function makeGameStart(gameId, options) {
+  const message = { type: CLIENT_MESSAGE_TYPES.GAME_START, gameId };
+  if (options !== undefined) message.options = options;
+  return message;
+}
+
+export function makeGameStop() {
+  return { type: CLIENT_MESSAGE_TYPES.GAME_STOP };
+}
+
 export function makeGameEvent(event) {
   return { type: CLIENT_MESSAGE_TYPES.GAME_EVENT, event };
 }

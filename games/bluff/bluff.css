@@ -1,0 +1,786 @@
+/* Bluff game table, cards, fans, and animations. Pure CSS, no images or CDNs. */
+
+.bluff-root {
+  --wood-rim-dark: #2c1608;
+  --wood-rim-mid: #5b3114;
+  --wood-rim-light: #874e24;
+  --felt-center: #1f6b48;
+  --felt-mid: #175237;
+  --felt-edge: #0f3a26;
+  --gold: #f5c451;
+  --bluff-red: #dc2626;
+  --bluff-red-dark: #991b1b;
+  --truth-green: #16a34a;
+  --card-bg: #fffdf8;
+  --card-ink-black: #18181b;
+  --card-ink-red: #c81e1e;
+  --card-back-a: #1e3a8a;
+  --card-back-b: #1e40af;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 540px;
+  gap: 8px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* Info Bar */
+
+.bluff-info-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(255, 253, 249, 0.94);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 16px rgba(28, 27, 46, 0.08);
+  z-index: 20;
+}
+
+.bluff-info-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bluff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.bluff-chip--rank {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #78350f;
+}
+
+.bluff-chip--turn {
+  background: var(--brand-soft);
+  border-color: #a5b4fc;
+  color: var(--brand-dark);
+}
+
+.bluff-chip--you {
+  background: #dcfce7;
+  border-color: #22c55e;
+  color: #14532d;
+}
+
+.bluff-chip--timer {
+  font-variant-numeric: tabular-nums;
+  min-width: 56px;
+  justify-content: center;
+}
+
+.bluff-chip--timer.is-urgent {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+  animation: bluff-pulse 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes bluff-pulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+
+.bluff-last-claim {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* Table Stage */
+
+.bluff-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 360px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, #3f3127 0%, #241912 65%, #160f0a 100%);
+  box-shadow: inset 0 2px 24px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(24, 15, 8, 0.25);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* Round Wooden Table */
+
+.bluff-table-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 250px;
+}
+
+.bluff-table {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  transform: translate(-50%, -50%);
+  width: min(86%, 680px);
+  height: min(68%, 350px);
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(
+      ellipse at 50% 48%,
+      rgba(255, 210, 160, 0.04) 0px,
+      rgba(255, 210, 160, 0.04) 2px,
+      rgba(0, 0, 0, 0.05) 3px,
+      rgba(0, 0, 0, 0.05) 5px
+    ),
+    radial-gradient(ellipse at 50% 35%, var(--wood-rim-light) 0%, var(--wood-rim-mid) 56%, var(--wood-rim-dark) 100%);
+  padding: 16px;
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, 0.65),
+    0 2px 0 rgba(255, 215, 170, 0.25) inset,
+    0 -5px 12px rgba(0, 0, 0, 0.55) inset;
+}
+
+.bluff-felt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 60%),
+    radial-gradient(ellipse at 50% 50%, var(--felt-center) 0%, var(--felt-mid) 62%, var(--felt-edge) 100%);
+  box-shadow:
+    inset 0 8px 22px rgba(0, 0, 0, 0.5),
+    0 0 0 2px rgba(245, 196, 81, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Subtle inner ring */
+.bluff-felt::before {
+  content: "";
+  position: absolute;
+  inset: 14%;
+  border-radius: 50%;
+  border: 1px dashed rgba(245, 196, 81, 0.22);
+  pointer-events: none;
+}
+
+/* Center Pile */
+
+.bluff-pile-zone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  z-index: 5;
+}
+
+.bluff-pile-stack {
+  position: relative;
+  width: 58px;
+  height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bluff-pile-card {
+  position: absolute;
+  width: 52px;
+  height: 74px;
+  border-radius: 7px;
+  border: 2px solid #fffdf8;
+  background-color: var(--card-back-a);
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.16) 0 4px, transparent 4px 8px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.16) 0 4px, transparent 4px 8px);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+
+.bluff-pile-empty {
+  width: 52px;
+  height: 74px;
+  border-radius: 7px;
+  border: 2px dashed rgba(255, 255, 255, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.bluff-pile-badge {
+  background: rgba(15, 23, 42, 0.76);
+  color: #f8fafc;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  white-space: nowrap;
+}
+
+/* Reveal Overlay inside Center */
+
+.bluff-reveal-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(10, 26, 18, 0.72);
+  border-radius: 50%;
+  z-index: 30;
+  padding: 12px;
+  animation: bluff-fade-in 0.2s ease-out both;
+}
+
+@keyframes bluff-fade-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.bluff-reveal-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  perspective: 600px;
+}
+
+.bluff-reveal-card-wrap {
+  animation: bluff-flip-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-style: preserve-3d;
+}
+
+@keyframes bluff-flip-in {
+  0% { transform: rotateY(180deg) scale(0.85); opacity: 0.6; }
+  100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+}
+
+.bluff-reveal-banner {
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.92rem;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  text-transform: uppercase;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+.bluff-reveal-banner--bluff {
+  background: var(--bluff-red);
+}
+
+.bluff-reveal-banner--truth {
+  background: var(--truth-green);
+}
+
+.bluff-reveal-detail {
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+/* Opponent Seats around the table */
+
+.bluff-seats-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.bluff-seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 64px;
+  max-width: 112px;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.bluff-seat--offline {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+}
+
+.bluff-seat--won .bluff-seat-pill {
+  border-color: var(--gold);
+  background: rgba(120, 53, 15, 0.92);
+}
+
+.bluff-seat--turn .bluff-seat-pill {
+  border-color: #fde047;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.45), 0 4px 12px rgba(0, 0, 0, 0.5);
+  background: rgba(49, 46, 129, 0.96);
+}
+
+.bluff-seat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.2;
+  max-width: 100%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.bluff-seat-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 70px;
+}
+
+.bluff-seat-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+}
+
+.bluff-seat-tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #fde047;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+/* Opponent fanned card backs pointing toward table center */
+
+.bluff-opp-fan {
+  position: relative;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+}
+
+.bluff-opp-back {
+  position: absolute;
+  border-radius: 3px;
+  border: 1px solid #fffdf8;
+  background-color: var(--card-back-a);
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.22) 0 2px, transparent 2px 4px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.22) 0 2px, transparent 2px 4px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  transform-origin: 50% 130%;
+}
+
+/* Action & Play Menu Bar */
+
+.bluff-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  z-index: 25;
+  min-height: 44px;
+}
+
+.bluff-bluff-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 10px 26px;
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  box-shadow: 0 4px 18px rgba(220, 38, 38, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.1s ease;
+}
+
+.bluff-bluff-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.bluff-bluff-btn:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.bluff-play-menu {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: rgba(255, 253, 249, 0.96);
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.bluff-play-summary {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.bluff-btn {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 6px 14px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, opacity 0.15s ease;
+}
+
+.bluff-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bluff-btn--play {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.bluff-btn--cancel {
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.bluff-btn--clear {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.25);
+  font-size: 0.78rem;
+  padding: 5px 11px;
+}
+
+.bluff-select-msg {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fde047;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+/* Player's Own Hand Fan at Bottom */
+
+.bluff-hand-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 8px 10px;
+  background: linear-gradient(180deg, rgba(22, 15, 10, 0) 0%, rgba(22, 15, 10, 0.88) 45%);
+  z-index: 15;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bluff-hand-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+  margin-bottom: 6px;
+}
+
+.bluff-hand-fan {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 112px;
+  padding: 12px 18px 6px;
+  max-width: 100%;
+}
+
+/* Playing Card Face */
+
+.bluff-card {
+  position: relative;
+  width: 60px;
+  height: 86px;
+  border-radius: 8px;
+  background: var(--card-bg);
+  border: 1.5px solid #cbd5e1;
+  box-shadow: -2px 3px 10px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4px 5px;
+  flex: 0 0 auto;
+  cursor: pointer;
+  transform-origin: 50% 100%;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, border-color 0.16s ease;
+  color: var(--card-ink-black);
+}
+
+.bluff-card--red {
+  color: var(--card-ink-red);
+}
+
+.bluff-card--in-hand {
+  margin-left: var(--card-overlap, -26px);
+  transform: rotate(var(--fan-angle, 0deg)) translateY(var(--fan-drop, 0px));
+}
+
+.bluff-card--in-hand:first-child {
+  margin-left: 0;
+}
+
+.bluff-card--group-start {
+  margin-left: var(--group-gap, -12px);
+}
+
+.bluff-card--in-hand:hover {
+  z-index: 40;
+  border-color: #6366f1;
+}
+
+.bluff-card--selected {
+  transform: rotate(var(--fan-angle, 0deg)) translateY(calc(var(--fan-drop, 0px) - 22px)) scale(1.04);
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2.5px #fbbf24, 0 12px 24px rgba(0, 0, 0, 0.55);
+  z-index: 50;
+}
+
+.bluff-card--reveal {
+  width: 56px;
+  height: 80px;
+  cursor: default;
+}
+
+.bluff-card-corner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.bluff-card-rank {
+  font-size: 0.92rem;
+  letter-spacing: -0.04em;
+}
+
+.bluff-card-suit-sm {
+  font-size: 0.78rem;
+  margin-top: 1px;
+}
+
+.bluff-card-center {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  transform: translate(-50%, -50%);
+  font-size: 1.55rem;
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.bluff-hand-empty {
+  color: #fde68a;
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: 20px;
+  text-align: center;
+}
+
+/* Flying Card Animations */
+
+.bluff-fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 900;
+}
+
+.bluff-flying-card {
+  position: fixed;
+  width: 44px;
+  height: 62px;
+  border-radius: 6px;
+  border: 2px solid #fffdf8;
+  background-color: var(--card-back-a);
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.18) 0 3px, transparent 3px 6px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.18) 0 3px, transparent 3px 6px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%);
+  transition: left 0.46s cubic-bezier(0.22, 1, 0.36, 1), top 0.46s cubic-bezier(0.22, 1, 0.36, 1), transform 0.46s ease, opacity 0.46s ease;
+}
+
+/* Finished / Final Rankings Overlay */
+
+.bluff-finish-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.84);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 60;
+  border-radius: 22px;
+}
+
+.bluff-finish-card {
+  width: min(100%, 420px);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 20px;
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bluff-finish-card h3 {
+  margin: 0;
+  font-size: 1.35rem;
+  text-align: center;
+}
+
+.bluff-rankings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.bluff-ranking-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.bluff-ranking-row--first {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.bluff-ranking-row--loser {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+.bluff-finish-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* Mobile-first adjustments */
+
+@media (max-width: 600px) {
+  .bluff-root {
+    min-height: 490px;
+  }
+
+  .bluff-table {
+    width: 90%;
+    height: 62%;
+    padding: 11px;
+  }
+
+  .bluff-card {
+    width: 50px;
+    height: 74px;
+    padding: 3px 4px;
+  }
+
+  .bluff-card-rank {
+    font-size: 0.82rem;
+  }
+
+  .bluff-card-center {
+    font-size: 1.25rem;
+  }
+
+  .bluff-seat-name {
+    max-width: 54px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .bluff-stage {
+    min-height: 260px;
+  }
+
+  .bluff-table {
+    height: 66%;
+  }
+
+  .bluff-card {
+    width: 48px;
+    height: 68px;
+  }
+
+  .bluff-hand-fan {
+    min-height: 82px;
+    padding-top: 8px;
+  }
+}

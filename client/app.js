@@ -3,6 +3,7 @@
 
 import { createRoomController } from "./room-controller.js";
 import { createUI } from "./ui.js";
+import { gameRegistry } from "../games/registry.js";
 
 const controller = createRoomController();
 let ui = null;
@@ -19,6 +20,9 @@ ui = createUI({
     ui.clearChatError();
     return controller.sendChat(text);
   },
+  onStartGame: (gameId) => controller.startGame(gameId),
+  onStopGame: () => controller.stopGame(),
+  onGameEvent: (name, data) => controller.sendGameEvent(name, data),
 });
 
 controller.on("busy", ({ scope, busy }) => {
@@ -30,10 +34,15 @@ controller.on("busy", ({ scope, busy }) => {
 
 controller.on("joined", ({ room, youId }) => {
   ui.showLobby(room, youId);
+  ui.updateGame(room.game, gameRegistry, room, youId);
 });
 
 controller.on("players", ({ room, youId }) => {
   ui.updatePlayers(room, youId);
+});
+
+controller.on("game", ({ game, room, youId }) => {
+  ui.updateGame(game, gameRegistry, room, youId);
 });
 
 controller.on("message", ({ message, youId }) => {

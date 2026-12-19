@@ -16,6 +16,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { createRoomHost } from "../shared/room.js";
+import { gameRegistry } from "../games/registry.js";
 import {
   PROTOCOL,
   ERROR_CODES,
@@ -353,6 +354,7 @@ export async function startServer(options = {}) {
   const clients = new Map();
   const roomHost = createRoomHost({
     graceMs,
+    games: gameRegistry,
     random: () => crypto.randomBytes(4).readUInt32BE(0) / 0x100000000,
     makeToken: () => crypto.randomBytes(24).toString("hex"),
     onError: (error) => {
@@ -554,7 +556,10 @@ export async function startServer(options = {}) {
   const actualPort = address && typeof address === "object" ? address.port : requestedPort;
 
   const sweepTimer = setInterval(() => {
-    if (!stopped) deliver(roomHost.sweep());
+    if (!stopped) {
+      deliver(roomHost.sweep());
+      deliver(roomHost.tick());
+    }
   }, SWEEP_MS);
   if (typeof sweepTimer.unref === "function") sweepTimer.unref();
 
