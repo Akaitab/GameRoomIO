@@ -52,6 +52,7 @@ export function createUI(handlers) {
     lobbyGameBar: byId("lobby-game-bar"),
     lobbyGameHint: byId("lobby-game-hint"),
     startBluffBtn: byId("start-bluff-btn"),
+    startUndercoverBtn: byId("start-undercover-btn"),
     gameStageBar: byId("game-stage-bar"),
     activeGameBadge: byId("active-game-badge"),
     chatToggleBtn: byId("chat-toggle-btn"),
@@ -186,15 +187,15 @@ export function createUI(handlers) {
     const isOwner = youId === room.ownerId;
     const count = Array.isArray(room.players) ? room.players.length : 0;
     const canStart = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
+    const canStartBluff = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
+    const canStartUndercover = isOwner && count >= 3 && count <= PROTOCOL.MAX_PLAYERS;
     elements.startBluffBtn.hidden = false;
-    elements.startBluffBtn.disabled = !canStart || !connected;
-    if (isOwner) {
-      elements.lobbyGameHint.textContent = count < 2
-        ? "Waiting for at least 2 players to start Bluff."
-        : `Ready! Click the Bluff tile to start with ${count} players.`;
-    } else {
-      elements.lobbyGameHint.textContent = "Waiting for the room owner to start Bluff.";
-    }
+    elements.startBluffBtn.disabled = !canStartBluff || !connected;
+    elements.startUndercoverBtn.hidden = false;
+    elements.startUndercoverBtn.disabled = !canStartUndercover || !connected;
+    elements.lobbyGameHint.textContent = isOwner
+      ? "Choose a game to start"
+      : "Waiting for host to start the game";
     elements.backToLobbyBtn.hidden = !isOwner;
   }
 
@@ -292,7 +293,7 @@ export function createUI(handlers) {
       if (player.id === room.ownerId || player.isOwner) {
         const ownerBadge = document.createElement("span");
         ownerBadge.className = "badge badge--owner";
-        ownerBadge.textContent = "Owner";
+        ownerBadge.textContent = "Host";
         nameLine.append(ownerBadge);
       }
       if (player.id === youId) {
@@ -450,6 +451,10 @@ export function createUI(handlers) {
 
   elements.startBluffBtn.addEventListener("click", () => {
     handlers.onStartGame("bluff");
+  });
+
+  elements.startUndercoverBtn.addEventListener("click", () => {
+    handlers.onStartGame("undercover");
   });
 
   elements.backToLobbyBtn.addEventListener("click", () => {

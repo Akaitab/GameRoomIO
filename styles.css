@@ -1196,3 +1196,46 @@ button {
   width: 100%;
   padding-right: 2px;
 }
+
+
+/* Big fancy GAMES menu header */
+.lobby-game-bar {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 18px 20px 20px;
+  gap: 14px;
+}
+
+.lobby-games-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.lobby-games-fancy-title {
+  margin: 0;
+  font-size: clamp(1.85rem, 4.5vw, 2.5rem);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  background: linear-gradient(135deg, #312e81 0%, #4f46e5 48%, #d97706 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  line-height: 1.05;
+}
+
+.lobby-games-subtitle {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.lobby-games-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}

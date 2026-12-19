@@ -272,6 +272,7 @@ export function createRoomHost(options = {}) {
 
   function gameContext(room, at) {
     return {
+      ownerId: room.ownerId,
       players: room.players.map((p) => ({
         id: p.id,
         nickname: p.nickname,
@@ -304,7 +305,7 @@ export function createRoomHost(options = {}) {
     const owner = nextOwner(room);
     room.ownerId = owner ? owner.id : null;
     if (!owner) return;
-    const note = addSystemMessage(room, `${owner.nickname} is now the room owner.`, at);
+    const note = addSystemMessage(room, `${owner.nickname} is now the host.`, at);
     broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
   }
 
@@ -476,7 +477,7 @@ export function createRoomHost(options = {}) {
     if (targetClientId) {
       deliver(out, targetClientId, {
         type: SERVER_MESSAGE_TYPES.KICKED,
-        message: "You were kicked from the room by the owner.",
+        message: "You were kicked from the room by the host.",
       });
       closeClient(out, targetClientId, CLOSE_CODES.KICKED, "Kicked from the room.");
     }
@@ -507,7 +508,7 @@ export function createRoomHost(options = {}) {
 
   function handleGameStart(clientId, message, at, out) {
     const { room, player } = requireMembership(clientId);
-    if (room.ownerId !== player.id) fail(ERROR_CODES.NOT_OWNER, "Only the room owner can start a game.");
+    if (room.ownerId !== player.id) fail(ERROR_CODES.NOT_OWNER, "Only the host can start a game.");
 
     const gameId = typeof message.gameId === "string" ? message.gameId : "";
     const mod = games[gameId];
@@ -537,7 +538,7 @@ export function createRoomHost(options = {}) {
     const { room, player } = requireMembership(clientId);
     if (!room.game.active) fail(ERROR_CODES.GAME_NOT_ACTIVE);
     if (room.ownerId !== player.id && room.game.state?.phase !== "finished") {
-      fail(ERROR_CODES.NOT_OWNER, "Only the room owner can end the game.");
+      fail(ERROR_CODES.NOT_OWNER, "Only the host can end the game.");
     }
     const previousId = room.game.id;
     const mod = previousId ? games[previousId] : null;

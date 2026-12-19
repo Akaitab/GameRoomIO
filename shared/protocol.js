@@ -66,7 +66,7 @@ export const ERROR_MESSAGES = Object.freeze({
   [ERROR_CODES.INVALID_NICKNAME]: "Nickname must be 1 to 20 characters.",
   [ERROR_CODES.ALREADY_IN_ROOM]: "You are already in a room.",
   [ERROR_CODES.NOT_IN_ROOM]: "You are not in a room.",
-  [ERROR_CODES.NOT_OWNER]: "Only the room owner can do that.",
+  [ERROR_CODES.NOT_OWNER]: "Only the host can do that.",
   [ERROR_CODES.CANNOT_KICK_SELF]: "You cannot kick yourself. Use Leave room instead.",
   [ERROR_CODES.PLAYER_NOT_FOUND]: "That player is no longer in the room.",
   [ERROR_CODES.INVALID_CHAT]: "Message must be 1 to 300 characters.",

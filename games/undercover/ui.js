@@ -1,0 +1,334 @@
+// Browser-only UI for Undercover (Word Imposter).
+// Uses DOM APIs and textContent only (never innerHTML).
+
+import { UNDERCOVER_EVENTS } from "./rules.js";
+import { undercoverSound } from "./sound.js";
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+const RPS_META = Object.freeze({
+  rock: { label: "Rock", emoji: "✊" },
+  paper: { label: "Paper", emoji: "✋" },
+  scissors: { label: "Scissors", emoji: "✌️" },
+});
+
+function createUndercoverUI() {
+  let root = null;
+  let api = null;
+  let currentView = null;
+  let wordHidden = false;
+  let lastActionSeq = 0;
+  let refs = {};
+
+  function handleActionSound(view) {
+    const action = view.lastAction;
+    if (!action || typeof action.seq !== "number" || action.seq <= lastActionSeq) return;
+    lastActionSeq = action.seq;
+
+    const youId = api.getYouId();
+    if (action.type === "voting_started") undercoverSound.playStartVoting();
+    else if (action.type === "vote_cast") undercoverSound.playVote();
+    else if (action.type === "rps_start") undercoverSound.playRpsStart();
+    else if (action.type === "rps_draw") undercoverSound.playRpsDraw();
+    else if (action.type === "voted_out") undercoverSound.playVotedOut();
+    else if (action.type === "finished" && view.reveal) {
+      const iAmVotedOut = youId === view.votedOutId;
+      const iWon = (view.reveal.winner === "voted_out" && iAmVotedOut)
+        || (view.reveal.winner === "everyone_else" && !iAmVotedOut);
+      if (iWon) undercoverSound.playWin();
+      else undercoverSound.playLose();
+    }
+  }
+
+  function renderPanel(view) {
+    const panel = refs.panel;
+    panel.replaceChildren();
+    const youId = api.getYouId();
+    const isHost = api.isOwner();
+
+    if (view.phase === "discussion") {
+      panel.append(el("h3", "", "Discussion Time"));
+      panel.append(el("p", "uc-sub", "Describe your word out loud or in chat without saying it directly. When everyone is ready, the host starts voting."));
+
+      const list = el("div", "uc-vote-grid");
+      for (const p of view.players) {
+        const card = el("div", "uc-vote-btn");
+        card.style.cursor = "default";
+        card.append(el("span", "uc-vote-name", p.nickname));
+        card.append(el("span", "uc-vote-meta", p.connected ? "In discussion" : "Offline"));
+        list.append(card);
+      }
+      panel.append(list);
+
+      const actions = el("div", "uc-actions");
+      if (isHost) {
+        const startVoteBtn = el("button", "uc-btn uc-btn--danger", "Start Voting");
+        startVoteBtn.type = "button";
+        startVoteBtn.addEventListener("click", () => {
+          api.sendEvent(UNDERCOVER_EVENTS.START_VOTING, {});
+        });
+        actions.append(startVoteBtn);
+      } else {
+        actions.append(el("span", "uc-word-hint", "Waiting for host to start voting..."));
+      }
+      panel.append(actions);
+      return;
+    }
+
+    if (view.phase === "voting") {
+      panel.append(el("h3", "", "Vote Out the Imposter"));
+      panel.append(el("p", "uc-sub", `Cast your vote (${view.totalVotesCast} voted). 2-way tie = Rock-Paper-Scissors. 3+ way tie = back to discussion.`));
+
+      const grid = el("div", "uc-vote-grid");
+      for (const p of view.players) {
+        if (p.status === "left") continue;
+        const btn = el("button", `uc-vote-btn${view.myVote === p.id ? " is-voted" : ""}`);
+        btn.type = "button";
+        btn.disabled = p.id === youId;
+        btn.append(el("span", "uc-vote-name", p.id === youId ? `${p.nickname} (You)` : p.nickname));
+        btn.append(el("span", "uc-vote-meta", `${p.voteCount} vote${p.voteCount === 1 ? "" : "s"}${p.hasVoted ? " • Voted" : ""}`));
+        btn.addEventListener("click", () => {
+          api.sendEvent(UNDERCOVER_EVENTS.VOTE, { targetId: p.id });
+        });
+        grid.append(btn);
+      }
+      panel.append(grid);
+
+      if (isHost) {
+        const actions = el("div", "uc-actions");
+        const endBtn = el("button", "uc-btn uc-btn--ghost", "End voting now");
+        endBtn.type = "button";
+        endBtn.addEventListener("click", () => {
+          api.sendEvent(UNDERCOVER_EVENTS.FINISH_VOTING, {});
+        });
+        actions.append(endBtn);
+        panel.append(actions);
+      }
+      return;
+    }
+
+    if (view.phase === "rps" && view.rps) {
+      const [idA, idB] = view.rps.playerIds;
+      const pA = view.players.find((p) => p.id === idA);
+      const pB = view.players.find((p) => p.id === idB);
+      const nameA = pA ? pA.nickname : "Player A";
+      const nameB = pB ? pB.nickname : "Player B";
+      const isParticipant = view.rps.playerIds.includes(youId);
+
+      panel.append(el("h3", "", `Tie-Breaker: Rock-Paper-Scissors (Round ${view.rps.round})`));
+      panel.append(el("div", "uc-rps-versus", `${nameA}  VS  ${nameB}`));
+
+      if (view.rps.drawResult) {
+        const cA = RPS_META[view.rps.drawResult[idA]] || { label: "?", emoji: "?" };
+        panel.append(el("p", "uc-sub", `Draw! Both picked ${cA.emoji} ${cA.label}. Rematch starting...`));
+        return;
+      }
+
+      if (isParticipant) {
+        panel.append(el("p", "uc-sub", "Loser gets voted out! Pick your move:"));
+        const choices = el("div", "uc-rps-choices");
+        for (const key of ["rock", "paper", "scissors"]) {
+          const meta = RPS_META[key];
+          const btn = el("button", `uc-rps-btn${view.rps.myChoice === key ? " is-picked" : ""}`);
+          btn.type = "button";
+          btn.append(el("span", "uc-rps-emoji", meta.emoji));
+          btn.append(el("span", "", meta.label));
+          btn.addEventListener("click", () => {
+            api.sendEvent(UNDERCOVER_EVENTS.RPS_CHOICE, { choice: key });
+          });
+          choices.append(btn);
+        }
+        panel.append(choices);
+      } else {
+        const locked = view.rps.lockedInIds.length;
+        panel.append(el("p", "uc-sub", `Watching the tie-breaker duel... (${locked}/2 players locked in)`));
+      }
+      return;
+    }
+
+    if (view.phase === "last_guess") {
+      const votedOut = view.players.find((p) => p.id === view.votedOutId);
+      const votedOutName = votedOut ? votedOut.nickname : "Player";
+      const isMe = youId === view.votedOutId;
+
+      panel.append(el("h3", "", `${votedOutName} was voted out!`));
+      if (isMe) {
+        panel.append(el("p", "uc-sub", "You have 1 LAST CHANCE to guess the other word! If you get it right, you win and everyone else loses."));
+        const form = el("form", "uc-guess-form");
+        const input = el("input", "uc-guess-input");
+        input.type = "text";
+        input.placeholder = "Type your guess...";
+        input.autocomplete = "off";
+        input.required = true;
+        const submit = el("button", "uc-btn uc-btn--primary", "Submit Guess");
+        submit.type = "submit";
+        form.append(input, submit);
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const guess = input.value.trim();
+          if (guess) api.sendEvent(UNDERCOVER_EVENTS.GUESS_WORD, { guess });
+        });
+        panel.append(form);
+      } else {
+        panel.append(el("p", "uc-sub", `Waiting for ${votedOutName} to make their final guess...`));
+      }
+      return;
+    }
+
+    if (view.phase === "finished" && view.reveal) {
+      const rv = view.reveal;
+      const imposter = view.players.find((p) => p.id === rv.imposterId);
+      const votedOut = view.players.find((p) => p.id === view.votedOutId);
+      const iWon = (rv.winner === "voted_out" && youId === view.votedOutId)
+        || (rv.winner === "everyone_else" && youId !== view.votedOutId);
+
+      panel.append(el(
+        "div",
+        `uc-winner-banner ${iWon ? "uc-winner-banner--win" : "uc-winner-banner--lose"}`,
+        rv.winner === "voted_out"
+          ? `${votedOut ? votedOut.nickname : "Voted-out player"} guessed it and WINS!`
+          : "Everyone else WINS!",
+      ));
+
+      const box = el("div", "uc-result-box");
+      const row1 = el("div", "uc-result-row");
+      row1.append(el("span", "", "Imposter"), el("strong", "", imposter ? imposter.nickname : "?"));
+      const row2 = el("div", "uc-result-row");
+      row2.append(el("span", "", "Main word"), el("strong", "", rv.civilianWord));
+      const row3 = el("div", "uc-result-row");
+      row3.append(el("span", "", "Imposter's word"), el("strong", "", rv.imposterWord));
+      box.append(row1, row2, row3);
+
+      if (rv.guessResult) {
+        const row4 = el("div", "uc-result-row");
+        row4.append(
+          el("span", "", "Final guess"),
+          el("strong", "", `"${rv.guessResult.guess}" (${rv.guessResult.correct ? "Correct!" : "Wrong"})`),
+        );
+        box.append(row4);
+      }
+      panel.append(box);
+
+      const actions = el("div", "uc-actions");
+      const backBtn = el("button", "uc-btn uc-btn--ghost", "Back to lobby");
+      backBtn.type = "button";
+      backBtn.addEventListener("click", () => {
+        if (api.onBackToLobby) api.onBackToLobby();
+      });
+      actions.append(backBtn);
+
+      if (isHost) {
+        const newBtn = el("button", "uc-btn uc-btn--primary", "New round");
+        newBtn.type = "button";
+        newBtn.addEventListener("click", () => {
+          if (api.onStartNewRound) api.onStartNewRound();
+        });
+        actions.append(newBtn);
+      }
+      panel.append(actions);
+    }
+  }
+
+  function render(view) {
+    currentView = view;
+    if (!root || !view) return;
+
+    const phaseLabels = {
+      discussion: "Discussion",
+      voting: "Voting",
+      rps: "RPS Tie-Breaker",
+      last_guess: "Final Guess",
+      finished: "Results",
+    };
+    refs.phaseBadge.textContent = phaseLabels[view.phase] || view.phase;
+    refs.catBadge.textContent = `Category: ${view.category}`;
+
+    refs.wordValue.textContent = view.myWord;
+    refs.wordValue.classList.toggle("is-hidden", wordHidden);
+    refs.toggleWordBtn.textContent = wordHidden ? "Show word" : "Hide word";
+
+    if (view.lastAction && view.lastAction.type === "tie_discussion" && view.lastAction.message) {
+      refs.notice.hidden = false;
+      refs.notice.textContent = view.lastAction.message;
+    } else {
+      refs.notice.hidden = true;
+    }
+
+    renderPanel(view);
+    handleActionSound(view);
+  }
+
+  return {
+    mount(container, gameApi) {
+      api = gameApi;
+      wordHidden = false;
+      lastActionSeq = 0;
+
+      root = el("div", "uc-root");
+
+      const topbar = el("div", "uc-topbar");
+      const badges = el("div", "uc-badges");
+      refs.phaseBadge = el("span", "uc-badge uc-badge--phase", "Discussion");
+      refs.catBadge = el("span", "uc-badge uc-badge--cat", "Category");
+      badges.append(refs.phaseBadge, refs.catBadge);
+
+      refs.muteBtn = el("button", "uc-btn uc-btn--ghost", undercoverSound.isMuted() ? "Muted" : "Sound");
+      refs.muteBtn.type = "button";
+      refs.muteBtn.style.padding = "5px 12px";
+      refs.muteBtn.style.fontSize = "0.78rem";
+      refs.muteBtn.addEventListener("click", () => {
+        const isMuted = undercoverSound.toggleMute();
+        refs.muteBtn.textContent = isMuted ? "Muted" : "Sound";
+        if (!isMuted) undercoverSound.playVote();
+      });
+
+      topbar.append(badges, refs.muteBtn);
+
+      refs.notice = el("div", "uc-notice");
+      refs.notice.hidden = true;
+
+      const wordCard = el("div", "uc-word-card");
+      wordCard.append(el("span", "uc-word-label", "Your secret word"));
+      refs.wordValue = el("div", "uc-word-value", "---");
+      refs.toggleWordBtn = el("button", "uc-btn uc-btn--ghost", "Hide word");
+      refs.toggleWordBtn.type = "button";
+      refs.toggleWordBtn.style.padding = "5px 14px";
+      refs.toggleWordBtn.style.fontSize = "0.8rem";
+      refs.toggleWordBtn.addEventListener("click", () => {
+        wordHidden = !wordHidden;
+        refs.wordValue.classList.toggle("is-hidden", wordHidden);
+        refs.toggleWordBtn.textContent = wordHidden ? "Show word" : "Hide word";
+      });
+      wordCard.append(refs.wordValue, refs.toggleWordBtn);
+
+      refs.panel = el("div", "uc-panel");
+
+      root.append(topbar, refs.notice, wordCard, refs.panel);
+      root.addEventListener("pointerdown", () => undercoverSound.unlock(), { passive: true });
+      container.replaceChildren(root);
+
+      const initial = api.getView();
+      if (initial) render(initial);
+    },
+
+    update(view) {
+      render(view);
+    },
+
+    unmount() {
+      if (root) {
+        root.remove();
+        root = null;
+      }
+      refs = {};
+      currentView = null;
+    },
+  };
+}
+
+export const undercoverUI = createUndercoverUI();

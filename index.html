@@ -19,6 +19,7 @@
 
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./games/bluff/bluff.css">
+  <link rel="stylesheet" href="./games/undercover/undercover.css">
 </head>
 <body>
   <div class="app">
@@ -123,14 +124,21 @@
         <div id="reconnect-banner" class="banner" role="status" hidden>Connection lost. Reconnecting...</div>
 
         <div id="lobby-game-bar" class="card lobby-game-bar">
-          <button id="start-bluff-btn" class="game-tile" type="button" aria-label="Start Bluff">
-            <img class="game-tile-logo" src="./games/bluff/assets/bluff-logo.jpg" alt="Bluff logo">
-            <span class="game-tile-title">Bluff</span>
-            <span class="game-tile-meta">2–16 players</span>
-          </button>
-          <div class="lobby-game-info">
-            <h2 class="lobby-game-title">Games</h2>
-            <p id="lobby-game-hint" class="hint">2 to 16 players. Click the Bluff tile to play.</p>
+          <div class="lobby-games-head">
+            <h2 class="lobby-games-fancy-title">GAMES</h2>
+            <p id="lobby-game-hint" class="lobby-games-subtitle">Choose a game to start</p>
+          </div>
+          <div class="lobby-games-row">
+            <button id="start-bluff-btn" class="game-tile" type="button" aria-label="Start Bluff">
+              <img class="game-tile-logo" src="./games/bluff/assets/bluff-logo.jpg" alt="Bluff logo">
+              <span class="game-tile-title">Bluff</span>
+              <span class="game-tile-meta">2–16 players</span>
+            </button>
+            <button id="start-undercover-btn" class="game-tile" type="button" aria-label="Start Undercover">
+              <img class="game-tile-logo" src="./games/undercover/assets/undercover-logo.jpg" alt="Undercover logo">
+              <span class="game-tile-title">Undercover</span>
+              <span class="game-tile-meta">3–16 players</span>
+            </button>
           </div>
         </div>
 
