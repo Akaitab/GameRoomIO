@@ -40,12 +40,17 @@ function createMafiaUI() {
       btn.disabled = Boolean(opts.disabled);
       if (opts.onClick) btn.addEventListener("click", opts.onClick);
     }
+    const roleWrap = el("div", "mf-player-role-wrap");
     const avatarWrap = el("span", "mf-player-avatar");
     avatarWrap.append(renderAvatarSvg(skinForPlayer(player.id), 50));
+    roleWrap.append(avatarWrap);
+    if (player.role && (opts.showRole !== false)) {
+      roleWrap.append(el("span", `mf-role-pill mf-role-pill--${player.role}`, ROLE_LABELS[player.role] || player.role));
+    }
     const info = el("div", "mf-player-info");
     info.append(el("span", "mf-player-name", opts.label || player.nickname));
     if (metaText) info.append(el("span", "mf-player-meta", metaText));
-    btn.append(avatarWrap, info);
+    btn.append(roleWrap, info);
     return btn;
   }
 
@@ -90,6 +95,18 @@ function createMafiaUI() {
     if (view.phase === "night_sleep") {
       panel.append(makeNightScene("Everyone goes to sleep..."));
       panel.append(el("p", "mf-sub", "Close your eyes and wait for the narrator."));
+      return;
+    }
+
+    if (view.phase === "mafia_sleep") {
+      panel.append(makeNightScene("Mafia, go back to sleep..."));
+      panel.append(el("p", "mf-sub", "Put your head back down. Doctors wake up in a moment."));
+      return;
+    }
+
+    if (view.phase === "doctor_sleep") {
+      panel.append(makeNightScene("Doctors, go back to sleep..."));
+      panel.append(el("p", "mf-sub", "Put your head back down. Morning is coming."));
       return;
     }
 
@@ -270,7 +287,9 @@ function createMafiaUI() {
     const phaseNames = {
       night_sleep: `Night ${view.round}`,
       mafia_turn: "Mafia Turn",
+      mafia_sleep: "Mafia Sleeping",
       doctor_turn: "Doctors Turn",
+      doctor_sleep: "Doctors Sleeping",
       day_wake: `Morning ${view.round}`,
       discussion: `Day ${view.round}`,
       voting: "Voting",
@@ -279,8 +298,13 @@ function createMafiaUI() {
     refs.phaseBadge.textContent = phaseNames[view.phase] || view.phase;
     const roleLabel = ROLE_LABELS[view.myRole] || "Citizen";
     refs.roleBadge.textContent = roleHidden ? "Role: Hidden" : `Role: ${roleLabel}`;
-    refs.roleBadge.className = `mf-badge${roleHidden ? "" : ` mf-badge--role-${view.myRole}`}`;
+    refs.roleBadge.className = `mf-badge${roleHidden ? "" : ` mf-role-pill mf-role-pill--${view.myRole}`}`;
 
+    if (refs.subtitles) {
+      const subText = (view.lastAction && view.lastAction.narration) ? view.lastAction.narration : "";
+      if (subText) refs.subtitles.textContent = subText;
+      refs.subtitles.hidden = !refs.subtitles.textContent;
+    }
     maybeSpeak(view);
     renderPanel(view);
   }
@@ -316,7 +340,8 @@ function createMafiaUI() {
 
       header.append(badges, controls);
       refs.panel = el("div", "mf-panel");
-      root.append(header, refs.panel);
+      refs.subtitles = el("div", "mf-subtitles", "");
+      root.append(header, refs.panel, refs.subtitles);
       container.replaceChildren(root);
 
       render(api.getView());

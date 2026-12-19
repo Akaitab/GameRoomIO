@@ -13,6 +13,7 @@ export const MAFIA_CONFIG = Object.freeze({
   MIN_PLAYERS: 2,
   MAX_PLAYERS: 16,
   NIGHT_ANIM_MS: 3_500,
+  SLEEP_DELAY_MS: 5_000,
   DAY_ANIM_MS: 4_000,
 });
 
@@ -269,19 +270,14 @@ export function reduce(currentState, event, context = {}) {
 
     if (allAgree) {
       state.nightKillTargetId = chosenTargets[0];
-      const aliveDoctors = aliveByRole(state, "doctor");
-      if (aliveDoctors.length > 0) {
-        state.phase = "doctor_turn";
-        state.phaseEndsAt = null;
-        state.lastAction = {
-          seq: bumpSeq(state),
-          type: "doctor_turn",
-          narration: "Mafia, go back to sleep. Doctors, wake up and choose someone to save.",
-          at: now,
-        };
-      } else {
-        enterDayWake(state, now);
-      }
+      state.phase = "mafia_sleep";
+      state.phaseEndsAt = now + MAFIA_CONFIG.SLEEP_DELAY_MS;
+      state.lastAction = {
+        seq: bumpSeq(state),
+        type: "mafia_sleep",
+        narration: "Mafia, go back to sleep.",
+        at: now,
+      };
     } else {
       state.lastAction = {
         seq: bumpSeq(state),
@@ -305,7 +301,14 @@ export function reduce(currentState, event, context = {}) {
     const allSaved = doctors.every((d) => Boolean(state.doctorChoices[d.id]));
 
     if (allSaved) {
-      enterDayWake(state, now);
+      state.phase = "doctor_sleep";
+      state.phaseEndsAt = now + MAFIA_CONFIG.SLEEP_DELAY_MS;
+      state.lastAction = {
+        seq: bumpSeq(state),
+        type: "doctor_sleep",
+        narration: "Doctors, go back to sleep.",
+        at: now,
+      };
     } else {
       state.lastAction = {
         seq: bumpSeq(state),
@@ -384,6 +387,30 @@ export function tick(currentState, context = {}) {
       narration: "Mafia, wake up and agree on one person to eliminate.",
       at: now,
     };
+    return { state, changed: true };
+  }
+
+  if (currentState.phase === "mafia_sleep" && currentState.phaseEndsAt && now >= currentState.phaseEndsAt) {
+    const state = cloneState(currentState);
+    const aliveDoctors = aliveByRole(state, "doctor");
+    if (aliveDoctors.length > 0) {
+      state.phase = "doctor_turn";
+      state.phaseEndsAt = null;
+      state.lastAction = {
+        seq: bumpSeq(state),
+        type: "doctor_turn",
+        narration: "Doctors, wake up and choose someone to save.",
+        at: now,
+      };
+    } else {
+      enterDayWake(state, now);
+    }
+    return { state, changed: true };
+  }
+
+  if (currentState.phase === "doctor_sleep" && currentState.phaseEndsAt && now >= currentState.phaseEndsAt) {
+    const state = cloneState(currentState);
+    enterDayWake(state, now);
     return { state, changed: true };
   }
 
