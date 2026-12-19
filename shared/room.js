@@ -111,6 +111,18 @@ function publicGameForViewer(room, viewerId, games) {
   };
 }
 
+function publicGameVotes(room) {
+  const out = {};
+  if (!room.gameVotes) return out;
+  for (const gameId of Object.keys(room.gameVotes)) {
+    const voters = room.gameVotes[gameId];
+    if (Array.isArray(voters) && voters.length > 0) {
+      out[gameId] = voters.slice();
+    }
+  }
+  return out;
+}
+
 function publicRoom(room, viewerId, games) {
   return {
     code: room.code,
@@ -118,6 +130,7 @@ function publicRoom(room, viewerId, games) {
     players: publicPlayers(room),
     messages: room.messages.map((message) => ({ ...message })),
     game: publicGameForViewer(room, viewerId, games),
+    gameVotes: publicGameVotes(room),
   };
 }
 
@@ -157,6 +170,7 @@ export function createRoomHost(options = {}) {
       ownerId: null,
       players: [],
       messages: [],
+      gameVotes: Object.create(null),
       nextPlayerNumber: 1,
       nextMessageNumber: 1,
       createdAt,
@@ -531,7 +545,33 @@ export function createRoomHost(options = {}) {
 
     const note = addSystemMessage(room, `${player.nickname} started ${mod.title || mod.id}.`, at);
     broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+    room.gameVotes = Object.create(null);
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.GAME_VOTES, gameVotes: publicGameVotes(room) }, out);
     broadcastGameState(room, out);
+  }
+
+  function handleGameVote(clientId, message, out) {
+    const { room, player } = requireMembership(clientId);
+    if (room.ownerId === player.id) fail(ERROR_CODES.BAD_MESSAGE, "Only non-host players can upvote games.");
+
+    const gameId = typeof message.gameId === "string" ? message.gameId : "";
+    if (!games[gameId]) fail(ERROR_CODES.BAD_MESSAGE, "Unknown game.");
+
+    if (!room.gameVotes) room.gameVotes = Object.create(null);
+    const current = Array.isArray(room.gameVotes[gameId]) ? room.gameVotes[gameId] : [];
+    const idx = current.indexOf(player.id);
+    if (idx >= 0) {
+      current.splice(idx, 1);
+    } else {
+      current.push(player.id);
+    }
+    if (current.length > 0) {
+      room.gameVotes[gameId] = current;
+    } else {
+      delete room.gameVotes[gameId];
+    }
+
+    broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.GAME_VOTES, gameVotes: publicGameVotes(room) }, out);
   }
 
   function handleGameStop(clientId, at, out) {
@@ -613,6 +653,9 @@ export function createRoomHost(options = {}) {
           break;
         case CLIENT_MESSAGE_TYPES.GAME_START:
           handleGameStart(clientId, message, at, out);
+          break;
+        case CLIENT_MESSAGE_TYPES.GAME_VOTE:
+          handleGameVote(clientId, message, out);
           break;
         case CLIENT_MESSAGE_TYPES.GAME_STOP:
           handleGameStop(clientId, at, out);

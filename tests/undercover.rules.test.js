@@ -16,6 +16,7 @@ import {
   makeCreate,
   makeJoin,
   makeGameStart,
+  makeGameVote,
   makeGameEvent,
 } from "../shared/protocol.js";
 
@@ -271,4 +272,39 @@ test("room integration: host starts Undercover and players receive scoped secret
   // Host starts voting
   const voteOut = host.handle("c1", makeGameEvent({ name: UNDERCOVER_EVENTS.START_VOTING, data: {} }));
   assert.equal(gameMsg(voteOut, "c2").message.game.state.phase, "voting");
+});
+
+
+test("game upvotes: non-host toggles upvote, host rejected, votes clear on game start", () => {
+  const host = createRoomHost({ games: { [undercoverGame.id]: undercoverGame } });
+  const createOut = host.handle("c1", makeCreate("Alice"));
+  const roomCode = createOut.deliveries[0].message.room.code;
+  host.handle("c2", makeJoin(roomCode, "Bob"));
+  host.handle("c3", makeJoin(roomCode, "Carol"));
+
+  // Host cannot upvote
+  const hostVoteOut = host.handle("c1", makeGameVote("undercover"));
+  assert.ok(hostVoteOut.deliveries.find((d) => d.to === "c1" && d.message.type === "error"));
+
+  // Bob upvotes Undercover
+  const v1 = host.handle("c2", makeGameVote("undercover"));
+  const msg1 = v1.deliveries.find((d) => d.to === "c1" && d.message.type === "game:votes");
+  assert.ok(msg1);
+  assert.equal(msg1.message.gameVotes.undercover.length, 1);
+
+  // Carol also upvotes Undercover
+  const v2 = host.handle("c3", makeGameVote("undercover"));
+  const msg2 = v2.deliveries.find((d) => d.to === "c1" && d.message.type === "game:votes");
+  assert.equal(msg2.message.gameVotes.undercover.length, 2);
+
+  // Bob toggles his upvote off
+  const v3 = host.handle("c2", makeGameVote("undercover"));
+  const msg3 = v3.deliveries.find((d) => d.to === "c1" && d.message.type === "game:votes");
+  assert.equal(msg3.message.gameVotes.undercover.length, 1);
+
+  // Starting a game clears all upvotes
+  const startOut = host.handle("c1", makeGameStart("undercover"));
+  const cleared = startOut.deliveries.find((d) => d.to === "c1" && d.message.type === "game:votes");
+  assert.ok(cleared);
+  assert.deepEqual(cleared.message.gameVotes, {});
 });

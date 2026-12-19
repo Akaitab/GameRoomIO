@@ -53,6 +53,8 @@ export function createUI(handlers) {
     lobbyGameHint: byId("lobby-game-hint"),
     startBluffBtn: byId("start-bluff-btn"),
     startUndercoverBtn: byId("start-undercover-btn"),
+    voteBluffBadge: byId("vote-bluff-badge"),
+    voteUndercoverBadge: byId("vote-undercover-badge"),
     gameStageBar: byId("game-stage-bar"),
     activeGameBadge: byId("active-game-badge"),
     chatToggleBtn: byId("chat-toggle-btn"),
@@ -183,19 +185,38 @@ export function createUI(handlers) {
     for (const button of buttons) button.disabled = !connected;
   }
 
+  function syncTileVotes(btn, badge, votes, youId) {
+    const list = Array.isArray(votes) ? votes : [];
+    const voted = list.includes(youId);
+    btn.classList.toggle("is-upvoted", voted);
+    if (badge) {
+      badge.hidden = list.length === 0;
+      badge.textContent = `▲ ${list.length}`;
+      badge.classList.toggle("is-upvoted", voted);
+    }
+  }
+
   function syncGameBar(room, youId) {
     const isOwner = youId === room.ownerId;
     const count = Array.isArray(room.players) ? room.players.length : 0;
-    const canStart = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const canStartBluff = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
-    const canStartUndercover = isOwner && count >= 3 && count <= PROTOCOL.MAX_PLAYERS;
+    const canStartUndercover = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
+    const votes = room.gameVotes && typeof room.gameVotes === "object" ? room.gameVotes : {};
+
     elements.startBluffBtn.hidden = false;
-    elements.startBluffBtn.disabled = !canStartBluff || !connected;
+    elements.startBluffBtn.disabled = isOwner ? (!canStartBluff || !connected) : !connected;
+    elements.startBluffBtn.dataset.mode = isOwner ? "start" : "vote";
+
     elements.startUndercoverBtn.hidden = false;
-    elements.startUndercoverBtn.disabled = !canStartUndercover || !connected;
+    elements.startUndercoverBtn.disabled = isOwner ? (!canStartUndercover || !connected) : !connected;
+    elements.startUndercoverBtn.dataset.mode = isOwner ? "start" : "vote";
+
+    syncTileVotes(elements.startBluffBtn, elements.voteBluffBadge, votes.bluff, youId);
+    syncTileVotes(elements.startUndercoverBtn, elements.voteUndercoverBadge, votes.undercover, youId);
+
     elements.lobbyGameHint.textContent = isOwner
       ? "Choose a game to start"
-      : "Waiting for host to start the game";
+      : "Tap a game to upvote · Waiting for host to start";
     elements.backToLobbyBtn.hidden = !isOwner;
   }
 
@@ -450,11 +471,19 @@ export function createUI(handlers) {
   });
 
   elements.startBluffBtn.addEventListener("click", () => {
-    handlers.onStartGame("bluff");
+    if (elements.startBluffBtn.dataset.mode === "vote") {
+      handlers.onVoteGame("bluff");
+    } else {
+      handlers.onStartGame("bluff");
+    }
   });
 
   elements.startUndercoverBtn.addEventListener("click", () => {
-    handlers.onStartGame("undercover");
+    if (elements.startUndercoverBtn.dataset.mode === "vote") {
+      handlers.onVoteGame("undercover");
+    } else {
+      handlers.onStartGame("undercover");
+    }
   });
 
   elements.backToLobbyBtn.addEventListener("click", () => {

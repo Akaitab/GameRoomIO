@@ -20,6 +20,7 @@ export const CLIENT_MESSAGE_TYPES = Object.freeze({
   CHAT: "chat",
   KICK: "kick",
   GAME_START: "game:start",
+  GAME_VOTE: "game:vote",
   GAME_STOP: "game:stop",
   GAME_EVENT: "game:event",
 });
@@ -34,6 +35,7 @@ export const SERVER_MESSAGE_TYPES = Object.freeze({
   ERROR: "error",
   GAME_EVENT: "game:event",
   GAME_STATE: "game:state",
+  GAME_VOTES: "game:votes",
 });
 
 export const ERROR_CODES = Object.freeze({
@@ -114,6 +116,10 @@ export function makeGameStart(gameId, options) {
   const message = { type: CLIENT_MESSAGE_TYPES.GAME_START, gameId };
   if (options !== undefined) message.options = options;
   return message;
+}
+
+export function makeGameVote(gameId) {
+  return { type: CLIENT_MESSAGE_TYPES.GAME_VOTE, gameId };
 }
 
 export function makeGameStop() {

@@ -21,6 +21,7 @@ ui = createUI({
     return controller.sendChat(text);
   },
   onStartGame: (gameId) => controller.startGame(gameId),
+  onVoteGame: (gameId) => controller.voteGame(gameId),
   onStopGame: () => controller.stopGame(),
   onGameEvent: (name, data) => controller.sendGameEvent(name, data),
 });

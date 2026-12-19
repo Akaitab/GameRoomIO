@@ -18,6 +18,7 @@ import {
   makeChat,
   makeKick,
   makeGameStart,
+  makeGameVote,
   makeGameStop,
   makeGameEvent,
 } from "../shared/protocol.js";
@@ -315,6 +316,12 @@ export function createRoomController(options = {}) {
         emit("players", { room: session.room, youId: session.playerId });
         break;
 
+      case SERVER_MESSAGE_TYPES.GAME_VOTES:
+        if (phase !== "inRoom" || !session) return;
+        session.room.gameVotes = message.gameVotes && typeof message.gameVotes === "object" ? message.gameVotes : {};
+        emit("players", { room: session.room, youId: session.playerId });
+        break;
+
       case SERVER_MESSAGE_TYPES.CHAT:
       case SERVER_MESSAGE_TYPES.SYSTEM: {
         if (phase !== "inRoom" || !session) return;
@@ -553,6 +560,10 @@ export function createRoomController(options = {}) {
     return sendWhenOpen(makeGameStart(String(gameId ?? ""), options));
   }
 
+  function voteGame(gameId) {
+    return sendWhenOpen(makeGameVote(String(gameId ?? "")));
+  }
+
   function stopGame() {
     return sendWhenOpen(makeGameStop());
   }
@@ -570,6 +581,7 @@ export function createRoomController(options = {}) {
     sendChat,
     kick,
     startGame,
+    voteGame,
     stopGame,
     sendGameEvent,
     getState,
