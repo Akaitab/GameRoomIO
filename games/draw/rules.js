@@ -30,6 +30,7 @@ export const DRAW_EVENTS = Object.freeze({
   CHOOSE_WORD: "choose_word",
   STROKE: "stroke",
   FILL: "fill",
+  UNDO: "undo",
   CLEAR_CANVAS: "clear_canvas",
   GUESS: "guess",
 });
@@ -110,7 +111,7 @@ function startChoosing(state, at, random) {
   state.secretWord = null;
   state.revealedIndices = [];
   state.hintsGiven = 0;
-  state.strokes = [];
+  state.ops = [];
   state.canvasFill = "#ffffff";
   state.canvasSeq = (state.canvasSeq || 0) + 1;
   state.guessedIds = [];
@@ -178,7 +179,7 @@ export function createInitialState(context = {}) {
     hintsGiven: 0,
     phaseStartedAt: now,
     phaseEndsAt: now + DRAW_CONFIG.CHOOSE_DURATION_MS,
-    strokes: [],
+    ops: [],
     canvasFill: "#ffffff",
     canvasSeq: 0,
     guessedIds: [],
@@ -220,11 +221,12 @@ export function reduce(currentState, event, context = {}) {
     if (state.phase !== "drawing" || !isDrawer) return { state, effects: [] };
     const stroke = event.data && event.data.stroke;
     if (!stroke || !Array.isArray(stroke.points) || stroke.points.length < 1) return { state, effects: [] };
-    if (state.strokes.length >= DRAW_CONFIG.MAX_STROKES) state.strokes.shift();
-    state.strokes.push({
+    if (state.ops.length >= DRAW_CONFIG.MAX_STROKES) state.ops.shift();
+    state.ops.push({
+      kind: "stroke",
       color: typeof stroke.color === "string" ? stroke.color.slice(0, 16) : "#000000",
       size: Math.min(Math.max(Number(stroke.size) || 4, 1), 40),
-      points: stroke.points.slice(0, 60).map((pt) => ({
+      points: stroke.points.slice(0, 120).map((pt) => ({
         x: Math.min(Math.max(Number(pt.x) || 0, 0), 1),
         y: Math.min(Math.max(Number(pt.y) || 0, 0), 1),
       })),
@@ -236,16 +238,27 @@ export function reduce(currentState, event, context = {}) {
   if (event.name === DRAW_EVENTS.FILL) {
     if (state.phase !== "drawing" || !isDrawer) return { state, effects: [] };
     const color = event.data && typeof event.data.color === "string" ? event.data.color.slice(0, 16) : "#ffffff";
-    state.canvasFill = color;
-    state.strokes = [];
+    const x = Math.min(Math.max(Number(event.data && event.data.x) || 0.5, 0), 1);
+    const y = Math.min(Math.max(Number(event.data && event.data.y) || 0.5, 0), 1);
+    if (state.ops.length >= DRAW_CONFIG.MAX_STROKES) state.ops.shift();
+    state.ops.push({ kind: "fill", color, x, y });
     state.canvasSeq += 1;
+    return { state, effects: [] };
+  }
+
+  if (event.name === DRAW_EVENTS.UNDO) {
+    if (state.phase !== "drawing" || !isDrawer) return { state, effects: [] };
+    if (state.ops.length > 0) {
+      state.ops.pop();
+      state.canvasSeq += 1;
+    }
     return { state, effects: [] };
   }
 
   if (event.name === DRAW_EVENTS.CLEAR_CANVAS) {
     if (state.phase !== "drawing" || !isDrawer) return { state, effects: [] };
     state.canvasFill = "#ffffff";
-    state.strokes = [];
+    state.ops = [];
     state.canvasSeq += 1;
     return { state, effects: [] };
   }
@@ -392,7 +405,7 @@ export function getPublicState(state, viewerId) {
         ? buildHintMask(state.secretWord, state.revealedIndices)
         : null,
     canvasFill: state.canvasFill,
-    strokes: state.strokes,
+    ops: Array.isArray(state.ops) ? state.ops : [],
     canvasSeq: state.canvasSeq,
     players: state.players.map((p) => ({
       id: p.id,

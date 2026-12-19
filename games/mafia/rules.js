@@ -506,7 +506,7 @@ export function getPublicState(state, viewerId) {
       left: p.left,
       hasVoted: Boolean(state.votes[p.id]),
       voteCount: state.phase === "voting" || finished ? voteCounts[p.id] : 0,
-      role: finished || p.id === viewerId || (myRole === "mafia" && p.role === "mafia")
+      role: finished || p.id === viewerId || (myRole === "mafia" && p.role === "mafia") || (myRole === "doctor" && p.role === "doctor")
         ? p.role
         : null,
     })),

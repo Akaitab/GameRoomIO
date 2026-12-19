@@ -20,6 +20,7 @@ export const drawGame = Object.freeze({
     DRAW_EVENTS.CHOOSE_WORD,
     DRAW_EVENTS.STROKE,
     DRAW_EVENTS.FILL,
+    DRAW_EVENTS.UNDO,
     DRAW_EVENTS.CLEAR_CANVAS,
     DRAW_EVENTS.GUESS,
   ]),

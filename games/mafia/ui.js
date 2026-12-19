@@ -153,7 +153,7 @@ function createMafiaUI() {
         const grid = el("div", "mf-grid");
         for (const p of view.players) {
           if (p.left) continue;
-          const meta = !p.alive ? "Eliminated" : p.id === youId ? "You" : "Alive";
+          const meta = !p.alive ? "Eliminated" : p.id === youId ? "You" : p.role === "doctor" ? "Doctor" : "Alive";
           grid.append(makePlayerCard(p, meta, {
             clickable: p.alive,
             disabled: !p.alive,

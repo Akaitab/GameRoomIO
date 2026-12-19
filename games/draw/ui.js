@@ -15,6 +15,86 @@ function el(tag, className, text) {
   return node;
 }
 
+function hexToRgb(hex) {
+  const clean = String(hex || "#000000").replace("#", "");
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16) || 0,
+      parseInt(clean[1] + clean[1], 16) || 0,
+      parseInt(clean[2] + clean[2], 16) || 0,
+    ];
+  }
+  const num = parseInt(clean.padEnd(6, "0").slice(0, 6), 16);
+  if (!Number.isFinite(num)) return [0, 0, 0];
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+// Fast iterative scanline flood fill with tolerance so anti-aliased edges stay sealed.
+function floodFill(ctx, w, h, normX, normY, fillHex) {
+  const sx = Math.min(Math.max(Math.round(normX * (w - 1)), 0), w - 1);
+  const sy = Math.min(Math.max(Math.round(normY * (h - 1)), 0), h - 1);
+  const img = ctx.getImageData(0, 0, w, h);
+  const data = img.data;
+  const [fr, fg, fb] = hexToRgb(fillHex);
+
+  const startIdx = (sy * w + sx) * 4;
+  const tr = data[startIdx];
+  const tg = data[startIdx + 1];
+  const tb = data[startIdx + 2];
+
+  if (Math.abs(tr - fr) <= 2 && Math.abs(tg - fg) <= 2 && Math.abs(tb - fb) <= 2) {
+    return;
+  }
+
+  const tolerance = 32;
+  const visited = new Uint8Array(w * h);
+
+  function matches(pixelIndex) {
+    const o = pixelIndex * 4;
+    return Math.abs(data[o] - tr) <= tolerance
+      && Math.abs(data[o + 1] - tg) <= tolerance
+      && Math.abs(data[o + 2] - tb) <= tolerance;
+  }
+
+  const stack = [sy * w + sx];
+  while (stack.length > 0) {
+    const p = stack.pop();
+    if (visited[p] || !matches(p)) continue;
+
+    const y = Math.floor(p / w);
+    let left = p - y * w;
+    let right = left;
+
+    while (left > 0 && !visited[y * w + left - 1] && matches(y * w + left - 1)) {
+      left -= 1;
+    }
+    while (right < w - 1 && !visited[y * w + right + 1] && matches(y * w + right + 1)) {
+      right += 1;
+    }
+
+    for (let x = left; x <= right; x += 1) {
+      const idx = y * w + x;
+      visited[idx] = 1;
+      const o = idx * 4;
+      data[o] = fr;
+      data[o + 1] = fg;
+      data[o + 2] = fb;
+      data[o + 3] = 255;
+
+      if (y > 0) {
+        const up = (y - 1) * w + x;
+        if (!visited[up] && matches(up)) stack.push(up);
+      }
+      if (y < h - 1) {
+        const down = (y + 1) * w + x;
+        if (!visited[down] && matches(down)) stack.push(down);
+      }
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+}
+
 function createDrawUI() {
   let root = null;
   let api = null;
@@ -36,29 +116,34 @@ function createDrawUI() {
   function redrawCanvas(view) {
     const canvas = refs.canvas;
     if (!canvas || !view) return;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
     const w = canvas.width;
     const h = canvas.height;
     ctx.fillStyle = view.canvasFill || "#ffffff";
     ctx.fillRect(0, 0, w, h);
 
-    const strokes = Array.isArray(view.strokes) ? view.strokes : [];
-    for (const s of strokes) {
-      if (!s || !Array.isArray(s.points) || s.points.length === 0) continue;
-      ctx.strokeStyle = s.color || "#000000";
-      ctx.fillStyle = s.color || "#000000";
-      ctx.lineWidth = s.size || 4;
+    const ops = Array.isArray(view.ops) ? view.ops : [];
+    for (const op of ops) {
+      if (!op) continue;
+      if (op.kind === "fill") {
+        floodFill(ctx, w, h, op.x, op.y, op.color || "#ffffff");
+        continue;
+      }
+      if (!Array.isArray(op.points) || op.points.length === 0) continue;
+      ctx.strokeStyle = op.color || "#000000";
+      ctx.fillStyle = op.color || "#000000";
+      ctx.lineWidth = op.size || 4;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      if (s.points.length === 1) {
+      if (op.points.length === 1) {
         ctx.beginPath();
-        ctx.arc(s.points[0].x * w, s.points[0].y * h, (s.size || 4) / 2, 0, Math.PI * 2);
+        ctx.arc(op.points[0].x * w, op.points[0].y * h, (op.size || 4) / 2, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.beginPath();
-        ctx.moveTo(s.points[0].x * w, s.points[0].y * h);
-        for (let i = 1; i < s.points.length; i += 1) {
-          ctx.lineTo(s.points[i].x * w, s.points[i].y * h);
+        ctx.moveTo(op.points[0].x * w, op.points[0].y * h);
+        for (let i = 1; i < op.points.length; i += 1) {
+          ctx.lineTo(op.points[i].x * w, op.points[i].y * h);
         }
         ctx.stroke();
       }
@@ -105,6 +190,9 @@ function createDrawUI() {
 
     // Toolbar visible only when I am drawing
     refs.toolbar.hidden = !(view.isDrawer && view.phase === "drawing");
+    if (refs.undoBtn) {
+      refs.undoBtn.disabled = !(Array.isArray(view.ops) && view.ops.length > 0);
+    }
 
     // Overlay for choosing / reveal / finished
     refs.overlay.replaceChildren();
@@ -207,7 +295,7 @@ function createDrawUI() {
       refs.overlay.hidden = true;
       canvasWrap.append(refs.canvas, refs.overlay);
 
-      // Drawing toolbar (brush thickness, colors, fill, eraser, clear)
+      // Drawing toolbar (colors, brush, fill, eraser, size, undo, clear)
       refs.toolbar = el("div", "dr-toolbar");
       const colorsDiv = el("div", "dr-colors");
       const swatchBtns = [];
@@ -233,6 +321,8 @@ function createDrawUI() {
       fillBtn.type = "button";
       const eraseBtn = el("button", "dr-tool-btn", "Eraser");
       eraseBtn.type = "button";
+      refs.undoBtn = el("button", "dr-tool-btn", "Undo");
+      refs.undoBtn.type = "button";
       const clearBtn = el("button", "dr-tool-btn", "Clear");
       clearBtn.type = "button";
       const sizeInput = el("input", "dr-size");
@@ -253,21 +343,25 @@ function createDrawUI() {
       brushBtn.addEventListener("click", () => { currentTool = "brush"; syncToolBtns(); });
       fillBtn.addEventListener("click", () => { currentTool = "fill"; syncToolBtns(); });
       eraseBtn.addEventListener("click", () => { currentTool = "eraser"; syncToolBtns(); });
+      refs.undoBtn.addEventListener("click", () => api.sendEvent(DRAW_EVENTS.UNDO, {}));
       clearBtn.addEventListener("click", () => api.sendEvent(DRAW_EVENTS.CLEAR_CANVAS, {}));
 
-      refs.toolbar.append(colorsDiv, brushBtn, fillBtn, eraseBtn, sizeInput, clearBtn);
+      refs.toolbar.append(colorsDiv, brushBtn, fillBtn, eraseBtn, sizeInput, refs.undoBtn, clearBtn);
       stage.append(canvasWrap, refs.toolbar);
 
       // Canvas pointer events
       refs.canvas.addEventListener("pointerdown", (e) => {
         const view = api.getView();
         if (!view || !view.isDrawer || view.phase !== "drawing") return;
+        const pt = getNormPoint(e);
         if (currentTool === "fill") {
-          api.sendEvent(DRAW_EVENTS.FILL, { color: currentColor });
+          const ctx = refs.canvas.getContext("2d", { willReadFrequently: true });
+          floodFill(ctx, refs.canvas.width, refs.canvas.height, pt.x, pt.y, currentColor);
+          api.sendEvent(DRAW_EVENTS.FILL, { color: currentColor, x: pt.x, y: pt.y });
           return;
         }
         isDrawing = true;
-        activePoints = [getNormPoint(e)];
+        activePoints = [pt];
         refs.canvas.setPointerCapture(e.pointerId);
       });
       refs.canvas.addEventListener("pointermove", (e) => {
@@ -280,6 +374,7 @@ function createDrawUI() {
         ctx.strokeStyle = currentTool === "eraser" ? "#ffffff" : currentColor;
         ctx.lineWidth = currentSize;
         ctx.lineCap = "round";
+        ctx.lineJoin = "round";
         ctx.beginPath();
         ctx.moveTo(prev.x * refs.canvas.width, prev.y * refs.canvas.height);
         ctx.lineTo(pt.x * refs.canvas.width, pt.y * refs.canvas.height);

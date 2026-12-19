@@ -54,11 +54,11 @@ test("hides other players' roles in getPublicState while letting Mafia teammates
   assert.equal(mafView.players.find((p) => p.id === mafias[1].id).role, "mafia");
   assert.equal(mafView.players.find((p) => p.id === citizen.id).role, null);
 
-  // Doctors MUST NOT see other Doctors' roles
+  // Doctors CAN see other Doctors' roles, but still cannot see Mafia
   const doctors = state.players.filter((p) => p.role === "doctor");
   const docView = getPublicState(state, doctors[0].id);
   assert.equal(docView.players.find((p) => p.id === doctors[0].id).role, "doctor");
-  assert.equal(docView.players.find((p) => p.id === doctors[1].id).role, null);
+  assert.equal(docView.players.find((p) => p.id === doctors[1].id).role, "doctor");
   assert.equal(docView.players.find((p) => p.id === mafias[0].id).role, null);
 });
 

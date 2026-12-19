@@ -231,3 +231,38 @@ test("room integration: top 3 Draw & Guess players receive 3 / 2 / 1 lobby point
   assert.equal(byId.p1, 1);
   assert.equal(byId.p4, 0);
 });
+
+test("fill stores click coordinates for flood fill and undo pops the last action", () => {
+  const players = makePlayers(2);
+  let state = createInitialState({ players, now: 0 });
+  const word = state.wordChoices[0];
+  state = reduce(state, { name: DRAW_EVENTS.CHOOSE_WORD, from: "p1", data: { word } }, { now: 1000 }).state;
+  const seq0 = state.canvasSeq;
+
+  state = reduce(state, {
+    name: DRAW_EVENTS.STROKE,
+    from: "p1",
+    data: { stroke: { color: "#000000", size: 6, points: [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.8 }] } },
+  }, { now: 1100 }).state;
+  state = reduce(state, {
+    name: DRAW_EVENTS.FILL,
+    from: "p1",
+    data: { color: "#ef4444", x: 0.5, y: 0.5 },
+  }, { now: 1200 }).state;
+
+  assert.equal(state.ops.length, 2);
+  assert.equal(state.ops[1].kind, "fill");
+  assert.equal(state.ops[1].color, "#ef4444");
+  assert.equal(state.ops[1].x, 0.5);
+  assert.equal(state.ops[1].y, 0.5);
+  assert.ok(state.canvasSeq > seq0);
+
+  const seqBeforeUndo = state.canvasSeq;
+  state = reduce(state, { name: DRAW_EVENTS.UNDO, from: "p1", data: {} }, { now: 1300 }).state;
+  assert.equal(state.ops.length, 1);
+  assert.equal(state.ops[0].kind, "stroke");
+  assert.equal(state.canvasSeq, seqBeforeUndo + 1);
+
+  state = reduce(state, { name: DRAW_EVENTS.UNDO, from: "p1", data: {} }, { now: 1400 }).state;
+  assert.equal(state.ops.length, 0);
+});
