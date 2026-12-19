@@ -1,10 +1,10 @@
-// Pure DOM/SVG skribbl.io-style avatar builder. Zero external assets, zero innerHTML.
+// Pure DOM/SVG skribbl.io-style person bust avatar. Zero external assets, zero innerHTML.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export const SKIN_COLORS = Object.freeze([
-  "#4f46e5", // Indigo
   "#ef4444", // Red
+  "#4f46e5", // Indigo
   "#f97316", // Orange
   "#eab308", // Gold
   "#16a34a", // Green
@@ -83,7 +83,7 @@ export function saveSkin(skin) {
   }
 }
 
-export function renderAvatarSvg(rawSkin, size = 40) {
+export function renderAvatarSvg(rawSkin, size = 48) {
   const skin = normalizeSkin(rawSkin);
   const bodyColor = SKIN_COLORS[skin.color];
 
@@ -95,93 +95,82 @@ export function renderAvatarSvg(rawSkin, size = 40) {
     "aria-hidden": "true",
   });
 
-  // Fixed rounded body shape (skribbl.io-style)
-  svg.append(svgEl("ellipse", {
-    cx: 32,
-    cy: 56,
-    rx: 20,
-    ry: 5,
-    fill: "rgba(15, 23, 42, 0.14)",
-  }));
+  // Shoulders / torso bust (exact shape from reference, NO shadow)
   svg.append(svgEl("path", {
-    d: "M12 34 C12 16, 20 8, 32 8 C44 8, 52 16, 52 34 C52 49, 44 55, 32 55 C20 55, 12 49, 12 34 Z",
+    d: "M7 60 C7 49, 17 44, 32 44 C47 44, 57 49, 57 60 Z",
     fill: bodyColor,
-    stroke: "#1e1b4b",
-    "stroke-width": 2.5,
-  }));
-  // Subtle forehead highlight
-  svg.append(svgEl("ellipse", {
-    cx: 24,
-    cy: 18,
-    rx: 7,
-    ry: 3.5,
-    fill: "rgba(255, 255, 255, 0.25)",
-    transform: "rotate(-20 24 18)",
+    stroke: "#000000",
+    "stroke-width": 4.2,
+    "stroke-linejoin": "round",
   }));
 
-  // Eyes
+  // Rounded oval head sitting on shoulders (exact silhouette from reference, NO shadow)
+  svg.append(svgEl("ellipse", {
+    cx: 32,
+    cy: 25,
+    rx: 18,
+    ry: 19,
+    fill: bodyColor,
+    stroke: "#000000",
+    "stroke-width": 4.2,
+  }));
+
+  // Eyes centered on head
   const eyeGroup = svgEl("g", {});
   switch (skin.eyes) {
     case 0: // Dots
-      eyeGroup.append(svgEl("circle", { cx: 23, cy: 29, r: 3.4, fill: "#111827" }));
-      eyeGroup.append(svgEl("circle", { cx: 41, cy: 29, r: 3.4, fill: "#111827" }));
-      eyeGroup.append(svgEl("circle", { cx: 24, cy: 27.8, r: 1.1, fill: "#fff" }));
-      eyeGroup.append(svgEl("circle", { cx: 42, cy: 27.8, r: 1.1, fill: "#fff" }));
+      eyeGroup.append(svgEl("circle", { cx: 26, cy: 20, r: 3.3, fill: "#000000" }));
+      eyeGroup.append(svgEl("circle", { cx: 38, cy: 20, r: 3.3, fill: "#000000" }));
       break;
     case 1: // Happy arcs
-      eyeGroup.append(svgEl("path", { d: "M19 30 Q23 24 27 30", fill: "none", stroke: "#111827", "stroke-width": 3, "stroke-linecap": "round" }));
-      eyeGroup.append(svgEl("path", { d: "M37 30 Q41 24 45 30", fill: "none", stroke: "#111827", "stroke-width": 3, "stroke-linecap": "round" }));
+      eyeGroup.append(svgEl("path", { d: "M22 22 Q26 16 30 22", fill: "none", stroke: "#000000", "stroke-width": 3.4, "stroke-linecap": "round" }));
+      eyeGroup.append(svgEl("path", { d: "M34 22 Q38 16 42 22", fill: "none", stroke: "#000000", "stroke-width": 3.4, "stroke-linecap": "round" }));
       break;
     case 2: // Wink
-      eyeGroup.append(svgEl("circle", { cx: 23, cy: 29, r: 3.4, fill: "#111827" }));
-      eyeGroup.append(svgEl("circle", { cx: 24, cy: 27.8, r: 1.1, fill: "#fff" }));
-      eyeGroup.append(svgEl("path", { d: "M37 29 Q41 25 45 29", fill: "none", stroke: "#111827", "stroke-width": 3, "stroke-linecap": "round" }));
+      eyeGroup.append(svgEl("circle", { cx: 26, cy: 20, r: 3.3, fill: "#000000" }));
+      eyeGroup.append(svgEl("path", { d: "M34 20 Q38 16 42 20", fill: "none", stroke: "#000000", "stroke-width": 3.4, "stroke-linecap": "round" }));
       break;
     case 3: // Cool glasses
-      eyeGroup.append(svgEl("rect", { x: 16, y: 24, width: 13, height: 9, rx: 3, fill: "#0f172a" }));
-      eyeGroup.append(svgEl("rect", { x: 35, y: 24, width: 13, height: 9, rx: 3, fill: "#0f172a" }));
-      eyeGroup.append(svgEl("line", { x1: 29, y1: 28, x2: 35, y2: 28, stroke: "#0f172a", "stroke-width": 2.6 }));
-      eyeGroup.append(svgEl("line", { x1: 18, y1: 26, x2: 22, y2: 26, stroke: "rgba(255,255,255,0.6)", "stroke-width": 1.5, "stroke-linecap": "round" }));
-      eyeGroup.append(svgEl("line", { x1: 37, y1: 26, x2: 41, y2: 26, stroke: "rgba(255,255,255,0.6)", "stroke-width": 1.5, "stroke-linecap": "round" }));
+      eyeGroup.append(svgEl("rect", { x: 19, y: 15, width: 11.5, height: 8.5, rx: 2.5, fill: "#000000" }));
+      eyeGroup.append(svgEl("rect", { x: 33.5, y: 15, width: 11.5, height: 8.5, rx: 2.5, fill: "#000000" }));
+      eyeGroup.append(svgEl("line", { x1: 30.5, y1: 19, x2: 33.5, y2: 19, stroke: "#000000", "stroke-width": 2.8 }));
       break;
     case 4: // Wide surprised
-      eyeGroup.append(svgEl("circle", { cx: 23, cy: 29, r: 5.2, fill: "#fff", stroke: "#111827", "stroke-width": 2 }));
-      eyeGroup.append(svgEl("circle", { cx: 41, cy: 29, r: 5.2, fill: "#fff", stroke: "#111827", "stroke-width": 2 }));
-      eyeGroup.append(svgEl("circle", { cx: 23, cy: 29, r: 2.2, fill: "#111827" }));
-      eyeGroup.append(svgEl("circle", { cx: 41, cy: 29, r: 2.2, fill: "#111827" }));
+      eyeGroup.append(svgEl("circle", { cx: 25.5, cy: 20, r: 4.8, fill: "#ffffff", stroke: "#000000", "stroke-width": 2.4 }));
+      eyeGroup.append(svgEl("circle", { cx: 38.5, cy: 20, r: 4.8, fill: "#ffffff", stroke: "#000000", "stroke-width": 2.4 }));
+      eyeGroup.append(svgEl("circle", { cx: 25.5, cy: 20, r: 2.1, fill: "#000000" }));
+      eyeGroup.append(svgEl("circle", { cx: 38.5, cy: 20, r: 2.1, fill: "#000000" }));
       break;
-    case 5: // Sleepy / cool brows
+    case 5: // Sleepy / furrowed brows
     default:
-      eyeGroup.append(svgEl("path", { d: "M19 29 Q23 33 27 29", fill: "none", stroke: "#111827", "stroke-width": 2.8, "stroke-linecap": "round" }));
-      eyeGroup.append(svgEl("path", { d: "M37 29 Q41 33 45 29", fill: "none", stroke: "#111827", "stroke-width": 2.8, "stroke-linecap": "round" }));
-      eyeGroup.append(svgEl("line", { x1: 18, y1: 23, x2: 27, y2: 25, stroke: "#111827", "stroke-width": 2.5, "stroke-linecap": "round" }));
-      eyeGroup.append(svgEl("line", { x1: 37, y1: 25, x2: 46, y2: 23, stroke: "#111827", "stroke-width": 2.5, "stroke-linecap": "round" }));
+      eyeGroup.append(svgEl("rect", { x: 22.5, y: 16.5, width: 6.5, height: 7.5, rx: 1, fill: "#000000" }));
+      eyeGroup.append(svgEl("rect", { x: 35, y: 16.5, width: 6.5, height: 7.5, rx: 1, fill: "#000000" }));
       break;
   }
   svg.append(eyeGroup);
 
-  // Mouth
+  // Mouth centered on head
   const mouthGroup = svgEl("g", {});
   switch (skin.mouth) {
     case 0: // Smile
-      mouthGroup.append(svgEl("path", { d: "M24 39 Q32 46 40 39", fill: "none", stroke: "#111827", "stroke-width": 2.8, "stroke-linecap": "round" }));
+      mouthGroup.append(svgEl("path", { d: "M24 30 Q32 37 40 30", fill: "none", stroke: "#000000", "stroke-width": 3.2, "stroke-linecap": "round" }));
       break;
     case 1: // Grin
-      mouthGroup.append(svgEl("path", { d: "M22 38 Q32 49 42 38 Z", fill: "#fff", stroke: "#111827", "stroke-width": 2.2, "stroke-linejoin": "round" }));
+      mouthGroup.append(svgEl("path", { d: "M23 29 Q32 39 41 29 Z", fill: "#ffffff", stroke: "#000000", "stroke-width": 2.6, "stroke-linejoin": "round" }));
       break;
     case 2: // Neutral line
-      mouthGroup.append(svgEl("line", { x1: 25, y1: 41, x2: 39, y2: 41, stroke: "#111827", "stroke-width": 2.8, "stroke-linecap": "round" }));
+      mouthGroup.append(svgEl("line", { x1: 25, y1: 32, x2: 39, y2: 32, stroke: "#000000", "stroke-width": 3.2, "stroke-linecap": "round" }));
       break;
     case 3: // Oh!
-      mouthGroup.append(svgEl("ellipse", { cx: 32, cy: 41, rx: 4.5, ry: 5.5, fill: "#111827" }));
+      mouthGroup.append(svgEl("ellipse", { cx: 32, cy: 32, rx: 4.5, ry: 5, fill: "#000000" }));
       break;
-    case 4: // Smirk
-      mouthGroup.append(svgEl("path", { d: "M25 42 Q33 43 40 37", fill: "none", stroke: "#111827", "stroke-width": 2.8, "stroke-linecap": "round" }));
+    case 4: // Cheeky XD-style squiggle like reference
+      mouthGroup.append(svgEl("path", { d: "M24 28 Q28 32 24 36 M26.5 32 L37.5 32 M40 28 Q36 32 40 36", fill: "none", stroke: "#000000", "stroke-width": 3.2, "stroke-linecap": "round", "stroke-linejoin": "round" }));
       break;
     case 5: // Tongue out
     default:
-      mouthGroup.append(svgEl("path", { d: "M24 39 Q32 46 40 39", fill: "none", stroke: "#111827", "stroke-width": 2.8, "stroke-linecap": "round" }));
-      mouthGroup.append(svgEl("path", { d: "M28 42 C28 49, 36 49, 36 42 Z", fill: "#f43f5e", stroke: "#111827", "stroke-width": 1.6 }));
+      mouthGroup.append(svgEl("path", { d: "M24 30 Q32 36 40 30", fill: "none", stroke: "#000000", "stroke-width": 3.2, "stroke-linecap": "round" }));
+      mouthGroup.append(svgEl("path", { d: "M28.5 33 C28.5 40, 35.5 40, 35.5 33 Z", fill: "#ffffff", stroke: "#000000", "stroke-width": 2 }));
       break;
   }
   svg.append(mouthGroup);

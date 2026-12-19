@@ -521,7 +521,7 @@ function createBluffUI() {
       const roomPlayers = api && typeof api.getPlayers === "function" ? api.getPlayers() : [];
       const rp = roomPlayers.find((r) => r.id === opp.id);
       const seatAvatar = el("div", "bluff-seat-avatar");
-      seatAvatar.append(renderAvatarSvg(rp ? rp.skin : null, 36));
+      seatAvatar.append(renderAvatarSvg(rp ? rp.skin : null, 58));
       seat.append(seatAvatar);
 
       const pill = el("div", "bluff-seat-pill");

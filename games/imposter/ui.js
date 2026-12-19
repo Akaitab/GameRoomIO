@@ -75,7 +75,7 @@ function createImposterUI() {
         const info = el("div", "uc-player-info");
         info.append(el("span", "uc-vote-name", p.nickname));
         info.append(el("span", "uc-vote-meta", p.connected ? "In discussion" : "Offline"));
-        card.append(makeAvatarBadge(p.id, 34), info);
+        card.append(makeAvatarBadge(p.id, 56), info);
         list.append(card);
       }
       panel.append(list);
@@ -108,7 +108,7 @@ function createImposterUI() {
         const info = el("div", "uc-player-info");
         info.append(el("span", "uc-vote-name", p.id === youId ? `${p.nickname} (You)` : p.nickname));
         info.append(el("span", "uc-vote-meta", `${p.voteCount} vote${p.voteCount === 1 ? "" : "s"}${p.hasVoted ? " • Voted" : ""}`));
-        btn.append(makeAvatarBadge(p.id, 34), info);
+        btn.append(makeAvatarBadge(p.id, 56), info);
         btn.addEventListener("click", () => {
           api.sendEvent(IMPOSTER_EVENTS.VOTE, { targetId: p.id });
         });
@@ -140,9 +140,9 @@ function createImposterUI() {
       panel.append(el("h3", "", `Tie-Breaker: Rock-Paper-Scissors (Round ${view.rps.round})`));
       const vs = el("div", "uc-rps-versus");
       const sideA = el("span", "uc-rps-side");
-      sideA.append(makeAvatarBadge(idA, 32), el("span", "", nameA));
+      sideA.append(makeAvatarBadge(idA, 52), el("span", "", nameA));
       const sideB = el("span", "uc-rps-side");
-      sideB.append(el("span", "", nameB), makeAvatarBadge(idB, 32));
+      sideB.append(el("span", "", nameB), makeAvatarBadge(idB, 52));
       vs.append(sideA, el("span", "", "VS"), sideB);
       panel.append(vs);
 
@@ -226,7 +226,7 @@ function createImposterUI() {
       const box = el("div", "uc-result-box");
       const row1 = el("div", "uc-result-row");
       const impTag = el("span", "uc-rps-side");
-      if (imposter) impTag.append(makeAvatarBadge(imposter.id, 26));
+      if (imposter) impTag.append(makeAvatarBadge(imposter.id, 40));
       impTag.append(el("strong", "", imposter ? imposter.nickname : "?"));
       row1.append(el("span", "", "Imposter"), impTag);
       const row2 = el("div", "uc-result-row");

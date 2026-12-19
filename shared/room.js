@@ -311,6 +311,16 @@ export function createRoomHost(options = {}) {
           if (p.id !== state.imposterId) awards.push({ playerId: p.id, gain: 1 });
         }
       }
+    } else if (room.game.id === "mafia" && Array.isArray(state.players)) {
+      if (state.winner === "mafia") {
+        for (const p of state.players) {
+          if (p.role === "mafia") awards.push({ playerId: p.id, gain: 3 });
+        }
+      } else if (state.winner === "citizens") {
+        for (const p of state.players) {
+          if (p.role !== "mafia") awards.push({ playerId: p.id, gain: 2 });
+        }
+      }
     }
 
     room.game.pointsAwarded = true;
