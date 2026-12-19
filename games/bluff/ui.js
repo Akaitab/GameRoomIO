@@ -1,5 +1,5 @@
 // Browser-only UI for Bluff.
-// Uses DOM APIs and textContent only (never innerHTML). No external assets or libraries.
+// Uses DOM APIs and textContent only (never innerHTML). All images are local offline assets.
 
 import {
   RANKS,
@@ -8,6 +8,12 @@ import {
   BLUFF_CONFIG,
   BLUFF_EVENTS,
 } from "./rules.js";
+
+const COURT_IMAGES = Object.freeze({
+  10: "./games/bluff/assets/card-jack.jpg",
+  11: "./games/bluff/assets/card-queen.jpg",
+  12: "./games/bluff/assets/card-king.jpg",
+});
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -84,13 +90,10 @@ function buildCardFace(card, extraClass = "") {
   node.append(tl, br);
 
   if (card.rankIndex === 0) {
-    // Ace: one large center pip
     const pips = el("div", "bluff-pips");
-    const acePip = el("span", "bluff-pip bluff-pip--ace", suitChar);
-    pips.append(acePip);
+    pips.append(el("span", "bluff-pip bluff-pip--ace", suitChar));
     node.append(pips);
   } else if (card.rankIndex >= 1 && card.rankIndex <= 9) {
-    // Number cards 2-10: exact pip count in classic layout
     const pips = el("div", "bluff-pips");
     const coords = PIP_LAYOUTS[card.rankIndex] || [];
     for (const [x, y, flip] of coords) {
@@ -101,10 +104,14 @@ function buildCardFace(card, extraClass = "") {
     }
     node.append(pips);
   } else {
-    // Court cards J, Q, K
-    const court = el("div", "bluff-court");
-    court.append(el("span", "bluff-court-letter", rankText));
-    court.append(el("span", "bluff-court-suit", suitChar));
+    // Court cards J, Q, K with custom local portrait images
+    const court = el("div", "bluff-court bluff-court--img");
+    const img = document.createElement("img");
+    img.src = COURT_IMAGES[card.rankIndex];
+    img.alt = `${rankText}`;
+    img.draggable = false;
+    img.className = "bluff-court-art";
+    court.append(img);
     node.append(court);
   }
 
@@ -115,7 +122,6 @@ function buildOpponentFan(cardCount, centerAngleDeg, totalPlayers) {
   const fan = el("div", "bluff-opp-fan");
   if (cardCount <= 0) return fan;
 
-  // Keep cards clearly countable; only shrink gently on crowded 11-16 player tables.
   const crowded = totalPlayers >= 11 || cardCount > 16;
   const cardW = crowded ? 14 : (cardCount > 12 ? 18 : 22);
   const cardH = crowded ? 22 : (cardCount > 12 ? 27 : 33);
@@ -141,6 +147,16 @@ function buildOpponentFan(cardCount, centerAngleDeg, totalPlayers) {
   }
 
   return fan;
+}
+
+function buildSpectatorFaceFan(hand) {
+  const wrap = el("div", "bluff-spectator-fan");
+  for (let i = 0; i < hand.length; i += 1) {
+    const card = buildCardFace(hand[i], "bluff-card--mini");
+    card.style.marginLeft = i === 0 ? "0" : "-18px";
+    wrap.append(card);
+  }
+  return wrap;
 }
 
 function computeSeatPosition(opponentIndex, opponentCount) {
@@ -235,16 +251,21 @@ function createBluffUI() {
     const count = selectedIds.length;
 
     const overlay = el("div", "bluff-modal-overlay");
-    const modal = el("div", "bluff-modal");
+    const modal = el("div", "bluff-modal bluff-modal--cards");
     modal.append(el("h3", "", `Claim ${count} card${count === 1 ? "" : "s"} as...`));
-    modal.append(el("p", "bluff-modal-sub", "Choose any rank to bluff (or tell the truth):"));
+    modal.append(el("p", "bluff-modal-sub", "Pick the card rank you want to claim:"));
 
-    const grid = el("div", "bluff-rank-grid");
+    const grid = el("div", "bluff-rank-card-grid");
     const buttons = [];
 
     for (let r = 0; r < RANKS.length; r += 1) {
-      const btn = el("button", `bluff-rank-btn${r === chosenClaimRank ? " is-selected" : ""}`, RANKS[r]);
+      const btn = el("button", `bluff-rank-card-btn${r === chosenClaimRank ? " is-selected" : ""}`);
       btn.type = "button";
+      btn.setAttribute("aria-label", RANK_PLURALS[r]);
+      // Use actual playing-card visuals (spade pips for A-10, royal portrait images for J/Q/K)
+      const suitForPreview = r % 2 === 0 ? "S" : "H";
+      const miniCard = buildCardFace({ id: `pick-${r}`, rankIndex: r, suit: suitForPreview }, "bluff-card--picker");
+      btn.append(miniCard);
       btn.addEventListener("click", () => {
         chosenClaimRank = r;
         for (let i = 0; i < buttons.length; i += 1) {
@@ -286,6 +307,12 @@ function createBluffUI() {
 
   function updateTimerText() {
     if (!refs.timerChip || !currentView) return;
+    if (currentView.phase === "bluff_window" && currentView.bluffWindowEndsAt) {
+      const sec = Math.max(0, Math.ceil((currentView.bluffWindowEndsAt - Date.now()) / 1000));
+      refs.timerChip.textContent = `${sec}s`;
+      refs.timerChip.classList.toggle("is-urgent", sec <= 5);
+      return;
+    }
     if (currentView.phase !== "playing" || !currentView.turnDeadlineAt) {
       refs.timerChip.textContent = currentView.phase === "reveal" ? "Reveal" : "--";
       refs.timerChip.classList.remove("is-urgent");
@@ -339,17 +366,25 @@ function createBluffUI() {
     const isMyTurn = view.phase === "playing" && view.currentTurnPlayerId === youId;
     const turnPlayer = view.players.find((p) => p.id === view.currentTurnPlayerId);
 
-    refs.rankChip.textContent = `Suggested: ${RANK_PLURALS[view.currentRankIndex] || "Aces"}`;
-    refs.pileChip.textContent = `Pile: ${view.pileCount}`;
+    refs.rankChip.textContent = view.spectatorMode
+      ? "Spectator Mode"
+      : `Suggested: ${RANK_PLURALS[view.currentRankIndex] || "Aces"}`;
+    refs.pileChip.textContent = view.discardCount > 0
+      ? `Pile: ${view.pileCount} • Aside: ${view.discardCount}`
+      : `Pile: ${view.pileCount}`;
 
     if (view.phase === "finished") {
       refs.turnChip.textContent = "Game over";
+      refs.turnChip.classList.remove("bluff-chip--you");
+    } else if (view.phase === "bluff_window") {
+      refs.turnChip.textContent = "Call Bluff now!";
       refs.turnChip.classList.remove("bluff-chip--you");
     } else if (view.phase === "reveal") {
       refs.turnChip.textContent = "Checking bluff...";
       refs.turnChip.classList.remove("bluff-chip--you");
     } else if (isMyTurn) {
-      refs.turnChip.textContent = "Your turn!";
+      const returnedToMe = view.lastPlay && view.lastPlay.playerId === youId;
+      refs.turnChip.textContent = returnedToMe ? "Back to you! Play or skip" : "Your turn!";
       refs.turnChip.classList.add("bluff-chip--you");
     } else {
       refs.turnChip.textContent = turnPlayer ? `${turnPlayer.nickname}'s turn` : "Waiting...";
@@ -358,7 +393,9 @@ function createBluffUI() {
 
     updateTimerText();
 
-    if (view.lastAction && view.lastAction.type === "pass") {
+    if (view.lastAction && view.lastAction.type === "set_aside") {
+      refs.lastClaim.textContent = `${view.lastAction.count || 0} card${view.lastAction.count === 1 ? "" : "s"} set aside face down. Fresh turn for ${view.lastAction.nickname || "leader"}.`;
+    } else if (view.lastAction && view.lastAction.type === "pass") {
       refs.lastClaim.textContent = `${view.lastAction.nickname || "A player"} skipped their turn.`;
     } else if (view.lastPlay) {
       const lp = view.lastPlay;
@@ -387,6 +424,14 @@ function createBluffUI() {
       }
     }
     refs.pileBadge.textContent = `${view.pileCount} card${view.pileCount === 1 ? "" : "s"}`;
+
+    // Face-down set-aside stack
+    if (view.discardCount > 0) {
+      refs.discardZone.hidden = false;
+      refs.discardBadge.textContent = `${view.discardCount} aside`;
+    } else {
+      refs.discardZone.hidden = true;
+    }
 
     if (view.phase === "reveal" && view.reveal) {
       const rv = view.reveal;
@@ -441,7 +486,7 @@ function createBluffUI() {
       seat.append(pill);
 
       if (opp.status === "won" && opp.finishRank) {
-        seat.append(el("span", "bluff-seat-tag", `#${opp.finishRank} Out`));
+        seat.append(el("span", "bluff-seat-tag", `#${opp.finishRank} Out (Spectating)`));
       } else if (opp.status === "pending_win") {
         seat.append(el("span", "bluff-seat-tag", "0 cards!"));
       } else if (!opp.connected) {
@@ -449,7 +494,11 @@ function createBluffUI() {
       }
 
       if (opp.cardCount > 0) {
-        seat.append(buildOpponentFan(opp.cardCount, pos.angleToCenterDeg, view.players.length));
+        if (view.spectatorMode && Array.isArray(opp.hand)) {
+          seat.append(buildSpectatorFaceFan(opp.hand));
+        } else {
+          seat.append(buildOpponentFan(opp.cardCount, pos.angleToCenterDeg, view.players.length));
+        }
       }
 
       fragment.append(seat);
@@ -462,19 +511,22 @@ function createBluffUI() {
     const view = currentView;
     const youId = api.getYouId();
     const isMyTurn = view.phase === "playing" && view.currentTurnPlayerId === youId;
+    const me = view.players.find((p) => p.id === youId);
+    const isSpectator = Boolean(view.spectatorMode || (me && me.status === "won"));
+    const iAmLeft = me && me.status === "left";
     const canCallBluff = Boolean(
-      view.phase === "playing"
+      (view.phase === "playing" || view.phase === "bluff_window")
       && view.lastPlay
       && view.lastPlay.canCallBluff
-      && view.lastPlay.playerId !== youId,
+      && view.lastPlay.playerId !== youId
+      && !isSpectator
+      && !iAmLeft,
     );
-    const me = view.players.find((p) => p.id === youId);
-    const iAmLeft = me && me.status === "left";
 
     const bar = refs.actionsBar;
     bar.replaceChildren();
 
-    if (canCallBluff && !iAmLeft) {
+    if (canCallBluff) {
       const bluffBtn = el("button", "bluff-bluff-btn", "BLUFF!");
       bluffBtn.type = "button";
       bluffBtn.addEventListener("click", () => {
@@ -483,7 +535,7 @@ function createBluffUI() {
       bar.append(bluffBtn);
     }
 
-    if (isMyTurn) {
+    if (isMyTurn && !isSpectator) {
       if (selectedIds.length > 0) {
         const playBtn = el(
           "button",
@@ -500,14 +552,19 @@ function createBluffUI() {
         bar.append(clearBtn);
       }
 
-      const skipBtn = el("button", "bluff-btn bluff-btn--skip", "Skip turn");
+      const returnedToMe = view.lastPlay && view.lastPlay.playerId === youId;
+      const skipBtn = el(
+        "button",
+        "bluff-btn bluff-btn--skip",
+        returnedToMe ? "Skip & set pile aside" : "Skip turn",
+      );
       skipBtn.type = "button";
       skipBtn.addEventListener("click", () => {
         clearSelection();
         api.sendEvent(BLUFF_EVENTS.PASS, {});
       });
       bar.append(skipBtn);
-    } else if (selectedIds.length > 0) {
+    } else if (selectedIds.length > 0 && !isSpectator) {
       const clearBtn = el("button", "bluff-btn bluff-btn--clear", `Clear selection (${selectedIds.length})`);
       clearBtn.type = "button";
       clearBtn.addEventListener("click", clearSelection);
@@ -528,15 +585,17 @@ function createBluffUI() {
     const validIds = new Set(hand.map((c) => c.id));
     selectedIds = selectedIds.filter((id) => validIds.has(id));
 
-    refs.handCountText.textContent = me && me.status === "won"
-      ? `You finished #${me.finishRank}! Watching...`
-      : `Your hand (${hand.length} card${hand.length === 1 ? "" : "s"}) — Left-click select • Right-click deselect • Tap to toggle`;
+    if (me && me.status === "won") {
+      refs.handCountText.textContent = `You finished #${me.finishRank}! Spectator Mode — you can see everyone's cards.`;
+    } else {
+      refs.handCountText.textContent = `Your hand (${hand.length} card${hand.length === 1 ? "" : "s"}) — Left-click select • Right-click deselect • Tap to toggle`;
+    }
 
     if (hand.length === 0) {
       refs.handFan.replaceChildren(
         el("div", "bluff-hand-empty", me && me.status === "pending_win"
           ? "No cards left! Waiting to see if anyone calls Bluff..."
-          : "You're out of cards!"),
+          : "Spectating the rest of the match!"),
       );
       return;
     }
@@ -546,7 +605,6 @@ function createBluffUI() {
     const startDeg = -maxFanDeg / 2;
     const stepDeg = total > 1 ? maxFanDeg / (total - 1) : 0;
 
-    // Gentle overlap so 10 cards spread cleanly across the screen and every card is readable.
     const overlapPx = total > 20 ? -36 : (total > 14 ? -28 : (total > 10 ? -20 : -8));
     const groupGapPx = overlapPx + 14;
 
@@ -688,10 +746,19 @@ function createBluffUI() {
       const table = el("div", "bluff-table");
       const felt = el("div", "bluff-felt");
 
+      const centerPiles = el("div", "bluff-center-piles");
       const pileZone = el("div", "bluff-pile-zone");
       refs.pileStack = el("div", "bluff-pile-stack");
       refs.pileBadge = el("span", "bluff-pile-badge", "0 cards");
       pileZone.append(refs.pileStack, refs.pileBadge);
+
+      refs.discardZone = el("div", "bluff-discard-zone");
+      refs.discardZone.hidden = true;
+      refs.discardZone.append(el("div", "bluff-pile-card bluff-pile-card--aside"));
+      refs.discardBadge = el("span", "bluff-pile-badge", "0 aside");
+      refs.discardZone.append(refs.discardBadge);
+
+      centerPiles.append(pileZone, refs.discardZone);
 
       refs.revealOverlay = el("div", "bluff-reveal-overlay");
       refs.revealOverlay.hidden = true;
@@ -700,7 +767,7 @@ function createBluffUI() {
       refs.revealDetail = el("div", "bluff-reveal-detail", "");
       refs.revealOverlay.append(refs.revealCards, refs.revealBanner, refs.revealDetail);
 
-      felt.append(pileZone, refs.revealOverlay);
+      felt.append(centerPiles, refs.revealOverlay);
       table.append(felt);
 
       refs.seatsLayer = el("div", "bluff-seats-layer");

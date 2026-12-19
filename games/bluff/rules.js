@@ -24,6 +24,7 @@ export const BLUFF_CONFIG = Object.freeze({
   MIN_PLAY_CARDS: 1,
   MAX_PLAY_CARDS: 4,
   TURN_DURATION_MS: 30_000,
+  BLUFF_WINDOW_MS: 10_000,
   REVEAL_DURATION_MS: 3_200,
   DISCONNECT_SKIP_MS: 2_500,
 });
@@ -35,8 +36,6 @@ export const BLUFF_EVENTS = Object.freeze({
 });
 
 export function getDeckCount(playerCount) {
-  // Enough 52-card decks so every player starts with exactly 10 cards.
-  // 2-5 -> 1 deck (52), 6-10 -> 2 decks (104), 11-15 -> 3 decks (156), 16 -> 4 decks (208).
   return Math.max(1, Math.ceil((playerCount * BLUFF_CONFIG.STARTING_HAND_SIZE) / 52));
 }
 
@@ -150,6 +149,7 @@ function finalizeGameIfOneLeft(state, at) {
     state.rankings.sort((a, b) => a.rank - b.rank);
     state.phase = "finished";
     state.reveal = null;
+    state.bluffWindowEndsAt = null;
     state.nextTurnAfterReveal = null;
     if (state.lastPlay) state.lastPlay.canCallBluff = false;
     state.lastAction = {
@@ -189,6 +189,42 @@ function confirmPendingWins(state, at) {
   return anyWon;
 }
 
+function setPileAside(state, leaderId, at, reason = "set_aside") {
+  const count = state.pile.length;
+  for (const card of state.pile) {
+    state.discardPile.push(card);
+  }
+  state.pile = [];
+  state.lastPlay = null;
+  state.bluffWindowEndsAt = null;
+
+  confirmPendingWins(state, at);
+  if (finalizeGameIfOneLeft(state, at)) {
+    return;
+  }
+
+  // Fresh new turn starts from the same player (or next active player if they just won).
+  const leaderIdx = state.turnOrder.indexOf(leaderId);
+  const leader = leaderIdx >= 0 ? state.players[leaderId] : null;
+  if (leader && leader.status === "active" && leader.hand.length > 0) {
+    state.currentTurnIndex = leaderIdx;
+  } else {
+    state.currentTurnIndex = findNextActiveIndex(state, leaderIdx >= 0 ? leaderIdx : state.currentTurnIndex);
+  }
+
+  state.phase = "playing";
+  state.turnStartedAt = at;
+  state.turnDeadlineAt = at + BLUFF_CONFIG.TURN_DURATION_MS;
+  state.lastAction = {
+    seq: bumpSeq(state),
+    type: reason,
+    playerId: leaderId,
+    nickname: leader ? leader.nickname : "Player",
+    count,
+    at,
+  };
+}
+
 export function createInitialState(context = {}) {
   const inputPlayers = Array.isArray(context.players) ? context.players : [];
   if (inputPlayers.length < BLUFF_CONFIG.MIN_PLAYERS || inputPlayers.length > BLUFF_CONFIG.MAX_PLAYERS) {
@@ -214,7 +250,6 @@ export function createInitialState(context = {}) {
     };
   }
 
-  // Deal exactly 10 cards to every player.
   let dealIndex = 0;
   for (let round = 0; round < BLUFF_CONFIG.STARTING_HAND_SIZE; round += 1) {
     for (let i = 0; i < turnOrder.length; i += 1) {
@@ -227,15 +262,17 @@ export function createInitialState(context = {}) {
   }
 
   return {
-    phase: "playing",
+    phase: "playing", // "playing" | "bluff_window" | "reveal" | "finished"
     deckCount,
     turnOrder,
     players,
     pile: [],
+    discardPile: [],
     currentTurnIndex: 0,
     currentRankIndex: 0,
     turnStartedAt: now,
     turnDeadlineAt: now + BLUFF_CONFIG.TURN_DURATION_MS,
+    bluffWindowEndsAt: null,
     lastPlay: null,
     reveal: null,
     nextTurnAfterReveal: null,
@@ -246,6 +283,14 @@ export function createInitialState(context = {}) {
 }
 
 function executePlay(state, player, cardIds, claimedRankIndex, at, autoPlayed = false) {
+  // Check if turn came back around to the same player who made the last play.
+  const isReturningLeader = Boolean(
+    state.lastPlay
+    && state.lastPlay.canCallBluff
+    && state.lastPlay.playerId === player.id,
+  );
+
+  // Confirm any other player's pending win before this new play closes the previous bluff window.
   confirmPendingWins(state, at);
   if (finalizeGameIfOneLeft(state, at)) {
     return state;
@@ -296,6 +341,7 @@ function executePlay(state, player, cardIds, claimedRankIndex, at, autoPlayed = 
     cards: playedCards,
     autoPlayed,
     canCallBluff: true,
+    isFinalRoundPlay: isReturningLeader,
   };
 
   state.lastAction = {
@@ -307,24 +353,33 @@ function executePlay(state, player, cardIds, claimedRankIndex, at, autoPlayed = 
     at,
   };
 
-  state.currentTurnIndex = findNextActiveIndex(state, state.currentTurnIndex);
   state.currentRankIndex = (rankIndex + 1) % RANKS.length;
-  state.turnStartedAt = at;
-  state.turnDeadlineAt = at + BLUFF_CONFIG.TURN_DURATION_MS;
+
+  if (isReturningLeader) {
+    // Rule 1: Do NOT pass the turn to another player.
+    // Open a bluff-only window; if nobody calls, cards are set aside face down with NO reveal.
+    state.phase = "bluff_window";
+    state.bluffWindowEndsAt = at + BLUFF_CONFIG.BLUFF_WINDOW_MS;
+    state.turnStartedAt = at;
+    state.turnDeadlineAt = state.bluffWindowEndsAt;
+  } else {
+    state.currentTurnIndex = findNextActiveIndex(state, state.currentTurnIndex);
+    state.turnStartedAt = at;
+    state.turnDeadlineAt = at + BLUFF_CONFIG.TURN_DURATION_MS;
+  }
 
   return state;
 }
 
 function executePass(state, player, at) {
-  confirmPendingWins(state, at);
-  if (finalizeGameIfOneLeft(state, at)) {
+  // Rule 1: If the turn returned to the player who made the last play and they skip,
+  // set the cards aside face down (no reveal) and start a fresh new turn from the same player!
+  if (state.lastPlay && state.lastPlay.playerId === player.id) {
+    setPileAside(state, player.id, at, "set_aside");
     return state;
   }
 
-  if (state.lastPlay) {
-    state.lastPlay.canCallBluff = false;
-  }
-
+  // Regular pass: do NOT close lastPlay.canCallBluff so others can still call Bluff!
   const seq = bumpSeq(state);
   state.lastAction = {
     seq,
@@ -347,6 +402,9 @@ function executeCallBluff(state, caller, at) {
   if (state.lastPlay.playerId === caller.id) {
     throw new Error("You cannot call Bluff on your own play.");
   }
+  if (caller.status === "won") {
+    throw new Error("Spectators cannot call Bluff.");
+  }
   if (caller.status === "left") {
     throw new Error("You are no longer in this game.");
   }
@@ -363,14 +421,11 @@ function executeCallBluff(state, caller, at) {
     loser.hand = sortHand(loser.hand.concat(state.pile));
     if (loser.status === "pending_win") {
       loser.status = "active";
-    } else if (loser.status === "won") {
-      loser.status = "active";
-      loser.finishRank = null;
-      state.rankings = state.rankings.filter((r) => r.playerId !== loser.id);
     }
   }
   state.pile = [];
   state.lastPlay.canCallBluff = false;
+  state.bluffWindowEndsAt = null;
 
   confirmPendingWins(state, at);
 
@@ -434,8 +489,10 @@ export function reduce(currentState, event, context = {}) {
     throw new Error("The game has already ended.");
   }
 
+  // Anyone (except the player who played, spectators, or players who left) can call Bluff
+  // during either "playing" or "bluff_window" — even if it is not their turn!
   if (event.name === BLUFF_EVENTS.CALL_BLUFF) {
-    if (state.phase !== "playing") {
+    if (state.phase !== "playing" && state.phase !== "bluff_window") {
       throw new Error("Cannot call Bluff right now.");
     }
     executeCallBluff(state, actor, now);
@@ -444,7 +501,7 @@ export function reduce(currentState, event, context = {}) {
 
   if (event.name === BLUFF_EVENTS.PASS) {
     if (state.phase !== "playing") {
-      throw new Error("Wait for the reveal to finish before skipping.");
+      throw new Error("You cannot skip right now.");
     }
     const turnPlayerId = state.turnOrder[state.currentTurnIndex];
     if (event.from !== turnPlayerId) {
@@ -459,7 +516,9 @@ export function reduce(currentState, event, context = {}) {
 
   if (event.name === BLUFF_EVENTS.PLAY) {
     if (state.phase !== "playing") {
-      throw new Error("Wait for the reveal to finish before playing.");
+      throw new Error(state.phase === "bluff_window"
+        ? "Waiting to see if anyone calls Bluff."
+        : "Wait for the reveal to finish before playing.");
     }
     const turnPlayerId = state.turnOrder[state.currentTurnIndex];
     if (event.from !== turnPlayerId) {
@@ -487,6 +546,15 @@ export function tick(currentState, context = {}) {
   const random = typeof context.random === "function" ? context.random : Math.random;
   const state = cloneState(currentState);
   syncConnections(state, context.players);
+
+  if (state.phase === "bluff_window") {
+    if (state.bluffWindowEndsAt && now >= state.bluffWindowEndsAt) {
+      const leaderId = state.lastPlay ? state.lastPlay.playerId : state.turnOrder[state.currentTurnIndex];
+      setPileAside(state, leaderId, now, "set_aside");
+      return { state, changed: true };
+    }
+    return null;
+  }
 
   if (state.phase === "reveal") {
     if (state.reveal && now >= state.reveal.endsAt) {
@@ -574,7 +642,7 @@ export function onPlayerLeave(currentState, playerId, context = {}) {
     player.connected = false;
   }
 
-  if (state.phase === "playing" || state.phase === "reveal") {
+  if (state.phase === "playing" || state.phase === "reveal" || state.phase === "bluff_window") {
     if (!finalizeGameIfOneLeft(state, now) && wasTurn) {
       state.currentTurnIndex = findNextActiveIndex(state, state.currentTurnIndex);
       state.turnStartedAt = now;
@@ -589,9 +657,12 @@ export function getPublicState(state, viewerId) {
   if (!state) return null;
 
   const viewer = state.players[viewerId];
+  // Rule 4: Players who have finished ("won") enter spectator mode and can see everyone's cards.
+  const spectatorMode = Boolean(viewer && viewer.status === "won");
+
   const players = state.turnOrder.map((id) => {
     const p = state.players[id];
-    return {
+    const base = {
       id: p.id,
       nickname: p.nickname,
       connected: p.connected,
@@ -599,6 +670,10 @@ export function getPublicState(state, viewerId) {
       status: p.status,
       finishRank: p.finishRank,
     };
+    if (spectatorMode) {
+      base.hand = sortHand(p.hand).map((c) => ({ id: c.id, rankIndex: c.rankIndex, suit: c.suit }));
+    }
+    return base;
   });
 
   const currentTurnPlayerId = state.phase === "playing"
@@ -614,6 +689,7 @@ export function getPublicState(state, viewerId) {
       count: state.lastPlay.count,
       autoPlayed: Boolean(state.lastPlay.autoPlayed),
       canCallBluff: Boolean(state.lastPlay.canCallBluff),
+      isFinalRoundPlay: Boolean(state.lastPlay.isFinalRoundPlay),
     }
     : null;
 
@@ -642,12 +718,15 @@ export function getPublicState(state, viewerId) {
   return {
     phase: state.phase,
     deckCount: state.deckCount,
+    spectatorMode,
     players,
     pileCount: state.pile.length,
+    discardCount: Array.isArray(state.discardPile) ? state.discardPile.length : 0,
     currentTurnPlayerId,
     currentRankIndex: state.currentRankIndex,
     turnStartedAt: state.turnStartedAt,
     turnDeadlineAt: state.turnDeadlineAt,
+    bluffWindowEndsAt: state.bluffWindowEndsAt || null,
     lastPlay,
     reveal,
     rankings: state.rankings.map((r) => ({ ...r })),

@@ -1,7 +1,7 @@
 // Service worker: caches the complete app shell so the page opens without internet.
 // Bump CACHE_VERSION whenever a cached file changes.
 
-const CACHE_VERSION = "game-room-v4";
+const CACHE_VERSION = "game-room-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -21,6 +21,10 @@ const APP_SHELL = [
   "./games/bluff/rules.js",
   "./games/bluff/ui.js",
   "./games/bluff/bluff.css",
+  "./games/bluff/assets/bluff-logo.jpg",
+  "./games/bluff/assets/card-king.jpg",
+  "./games/bluff/assets/card-queen.jpg",
+  "./games/bluff/assets/card-jack.jpg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/maskable-512.png",

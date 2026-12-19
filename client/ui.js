@@ -186,12 +186,12 @@ export function createUI(handlers) {
     const isOwner = youId === room.ownerId;
     const count = Array.isArray(room.players) ? room.players.length : 0;
     const canStart = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
-    elements.startBluffBtn.hidden = !isOwner;
+    elements.startBluffBtn.hidden = false;
     elements.startBluffBtn.disabled = !canStart || !connected;
     if (isOwner) {
       elements.lobbyGameHint.textContent = count < 2
         ? "Waiting for at least 2 players to start Bluff."
-        : `Ready! ${count} players will play together.`;
+        : `Ready! Click the Bluff tile to start with ${count} players.`;
     } else {
       elements.lobbyGameHint.textContent = "Waiting for the room owner to start Bluff.";
     }

@@ -199,7 +199,7 @@ test("hidden information is never leaked in getPublicState", () => {
     assert.equal(typeof p.cardCount, "number");
   }
   const serialized = JSON.stringify(viewForP2);
-  assert.equal(serialized.includes(p1Card), false);
+  assert.equal(serialized.includes(JSON.stringify(p1Card)), false);
 });
 
 test("turn timer auto-plays 1 card after 30s and disconnected player is auto-skipped", () => {
@@ -274,14 +274,77 @@ test("player can choose any claimed bluff rank", () => {
   assert.equal(called.reveal.loserId, "p2");
 });
 
-test("player can skip turn without playing or calling bluff", () => {
+test("returning leader skip sets pile aside face down with no reveal and fresh turn", () => {
   const state = createInitialState({ players: makePlayers(3), now: 0 });
   const c1 = state.players.p1.hand[0].id;
+  // p1 plays -> turn p2
   const s1 = reduce(state, { name: BLUFF_EVENTS.PLAY, from: "p1", data: { cardIds: [c1] } }, { now: 100 }).state;
-  assert.equal(s1.currentTurnIndex, 1);
-
+  // p2 skips -> turn p3; p1's play can STILL be called Bluff by p3!
   const s2 = reduce(s1, { name: BLUFF_EVENTS.PASS, from: "p2", data: {} }, { now: 200 }).state;
   assert.equal(s2.currentTurnIndex, 2);
-  assert.equal(s2.lastAction.type, "pass");
-  assert.equal(s2.lastPlay.canCallBluff, false);
+  assert.equal(s2.lastPlay.canCallBluff, true);
+  // p3 skips -> turn returns to p1
+  const s3 = reduce(s2, { name: BLUFF_EVENTS.PASS, from: "p3", data: {} }, { now: 300 }).state;
+  assert.equal(s3.currentTurnIndex, 0);
+  // p1 skips -> pile set aside face down, NO reveal, fresh turn still on p1!
+  const s4 = reduce(s3, { name: BLUFF_EVENTS.PASS, from: "p1", data: {} }, { now: 400 }).state;
+  assert.equal(s4.phase, "playing");
+  assert.equal(s4.pile.length, 0);
+  assert.equal(s4.discardPile.length, 1);
+  assert.equal(s4.reveal, null);
+  assert.equal(s4.currentTurnIndex, 0);
+  assert.equal(s4.lastAction.type, "set_aside");
+});
+
+test("returning leader play opens bluff-only window without passing turn", () => {
+  const state = createInitialState({ players: makePlayers(3), now: 0 });
+  const [c1, c2] = state.players.p1.hand.map((c) => c.id);
+  const s1 = reduce(state, { name: BLUFF_EVENTS.PLAY, from: "p1", data: { cardIds: [c1] } }, { now: 100 }).state;
+  const s2 = reduce(s1, { name: BLUFF_EVENTS.PASS, from: "p2", data: {} }, { now: 200 }).state;
+  const s3 = reduce(s2, { name: BLUFF_EVENTS.PASS, from: "p3", data: {} }, { now: 300 }).state;
+
+  // p1 plays again -> enters bluff_window, turn does NOT pass
+  const s4 = reduce(s3, { name: BLUFF_EVENTS.PLAY, from: "p1", data: { cardIds: [c2] } }, { now: 400 }).state;
+  assert.equal(s4.phase, "bluff_window");
+  assert.equal(s4.currentTurnIndex, 0);
+  assert.throws(() => reduce(s4, { name: BLUFF_EVENTS.PLAY, from: "p2", data: { cardIds: [s4.players.p2.hand[0].id] } }, { now: 500 }));
+
+  // Nobody calls -> after window expires, pile is set aside face down with NO reveal
+  const after = tick(s4, { now: 400 + BLUFF_CONFIG.BLUFF_WINDOW_MS });
+  assert.ok(after);
+  assert.equal(after.state.phase, "playing");
+  assert.equal(after.state.pile.length, 0);
+  assert.equal(after.state.discardPile.length, 2);
+  assert.equal(after.state.currentTurnIndex, 0);
+});
+
+test("3-player game keeps going when 1 finishes and winner becomes spectator seeing all hands", () => {
+  const state = createInitialState({ players: makePlayers(3), now: 0 });
+  state.players.p1.hand = [{ id: "win-ace", rankIndex: 0, suit: "S" }];
+  state.players.p2.hand = [{ id: "p2-a", rankIndex: 1, suit: "H" }, { id: "p2-b", rankIndex: 2, suit: "D" }];
+  state.players.p3.hand = [{ id: "p3-a", rankIndex: 3, suit: "C" }];
+
+  // p1 plays last Ace truthfully; p2 plays next card -> confirms p1 win
+  const s1 = reduce(state, { name: BLUFF_EVENTS.PLAY, from: "p1", data: { cardIds: ["win-ace"], claimedRankIndex: 0 } }, { now: 100 }).state;
+  const s2 = reduce(s1, { name: BLUFF_EVENTS.PLAY, from: "p2", data: { cardIds: ["p2-a"], claimedRankIndex: 1 } }, { now: 200 }).state;
+
+  // Match is NOT finished because 2 players still hold cards!
+  assert.equal(s2.phase, "playing");
+  assert.equal(s2.players.p1.status, "won");
+  assert.equal(s2.players.p1.finishRank, 1);
+
+  // Winner (p1) gets spectatorMode=true and sees everyone's real hands!
+  const specView = getPublicState(s2, "p1");
+  assert.equal(specView.spectatorMode, true);
+  assert.equal(specView.players[1].hand.length, 1);
+  assert.equal(specView.players[1].hand[0].id, "p2-b");
+  assert.equal(specView.players[2].hand[0].id, "p3-a");
+
+  // Active player (p2) still NEVER sees opponent hands!
+  const activeView = getPublicState(s2, "p2");
+  assert.equal(activeView.spectatorMode, false);
+  assert.equal("hand" in activeView.players[2], false);
+
+  // Spectator cannot call Bluff
+  assert.throws(() => reduce(s2, { name: BLUFF_EVENTS.CALL_BLUFF, from: "p1", data: {} }, { now: 300 }));
 });

@@ -913,3 +913,170 @@
     padding-top: 26px;
   }
 }
+
+
+/* Court card portrait art (J, Q, K) */
+.bluff-court--img {
+  inset: 14px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: #fffdf8;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.bluff-court-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Center active pile + set-aside discard stack */
+.bluff-center-piles {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  z-index: 5;
+}
+
+.bluff-discard-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.78;
+}
+
+.bluff-pile-card--aside {
+  position: relative;
+  transform: rotate(-8deg);
+  filter: saturate(0.6) brightness(0.82);
+}
+
+/* Pop-up card-image rank picker */
+.bluff-modal--cards {
+  width: min(100%, 520px);
+}
+
+.bluff-rank-card-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  justify-items: center;
+}
+
+.bluff-rank-card-btn {
+  padding: 3px;
+  border: 2.5px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.bluff-rank-card-btn:hover {
+  transform: translateY(-3px) scale(1.04);
+  border-color: #a5b4fc;
+}
+
+.bluff-rank-card-btn.is-selected {
+  border-color: #4338ca;
+  box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.35);
+  transform: translateY(-3px) scale(1.06);
+}
+
+.bluff-card--picker {
+  width: 62px;
+  height: 88px;
+  cursor: pointer;
+  pointer-events: none;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
+}
+
+.bluff-card--picker .bluff-pips {
+  inset: 12px 12px;
+}
+
+.bluff-card--picker .bluff-pip {
+  font-size: 0.68rem;
+}
+
+.bluff-card--picker .bluff-pip--ace {
+  font-size: 1.55rem;
+}
+
+.bluff-card--picker .bluff-card-rank {
+  font-size: 0.72rem;
+}
+
+.bluff-card--picker .bluff-card-suit-sm {
+  font-size: 0.6rem;
+}
+
+.bluff-card--picker .bluff-court--img {
+  inset: 12px 7px;
+}
+
+/* Spectator face-up mini fans */
+.bluff-spectator-fan {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 240px;
+  margin-top: 2px;
+}
+
+.bluff-card--mini {
+  width: 40px;
+  height: 58px;
+  border-radius: 5px;
+  cursor: default;
+  box-shadow: -1px 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.bluff-card--mini .bluff-card-corner--tl {
+  top: 2px;
+  left: 3px;
+}
+
+.bluff-card--mini .bluff-card-corner--br {
+  display: none;
+}
+
+.bluff-card--mini .bluff-card-rank {
+  font-size: 0.62rem;
+}
+
+.bluff-card--mini .bluff-card-suit-sm {
+  font-size: 0.56rem;
+}
+
+.bluff-card--mini .bluff-pips {
+  inset: 12px 6px 4px;
+}
+
+.bluff-card--mini .bluff-pip {
+  font-size: 0.5rem;
+}
+
+.bluff-card--mini .bluff-pip--ace {
+  font-size: 1rem;
+}
+
+.bluff-card--mini .bluff-court--img {
+  inset: 12px 4px 4px;
+}
+
+@media (max-width: 520px) {
+  .bluff-rank-card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .bluff-card--picker {
+    width: 54px;
+    height: 76px;
+  }
+}
