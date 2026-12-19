@@ -118,10 +118,10 @@ test("truth resolution: caller picks up pile and nobody loses their turn", () =>
   assert.equal(afterCall.players.p2.hand.length, 4); // 2 + 2 pile cards
   assert.equal(afterCall.pile.length, 0);
 
-  // After reveal ends, p2 STILL gets their turn on 2s!
+  // After reveal ends, p1 (who told the truth) gets their turn again!
   const afterReveal = tick(afterCall, { now: 200 + BLUFF_CONFIG.REVEAL_DURATION_MS });
   assert.equal(afterReveal.state.phase, "playing");
-  assert.equal(afterReveal.state.currentTurnIndex, 1);
+  assert.equal(afterReveal.state.currentTurnIndex, 0);
   assert.equal(afterReveal.state.currentRankIndex, 1);
 });
 
@@ -143,7 +143,7 @@ test("lie resolution: player who lied picks up pile and turn order continues", (
 
   const afterReveal = tick(afterCall, { now: 200 + BLUFF_CONFIG.REVEAL_DURATION_MS });
   assert.equal(afterReveal.state.phase, "playing");
-  assert.equal(afterReveal.state.currentTurnIndex, 1); // p2's turn on 2s
+  assert.equal(afterReveal.state.currentTurnIndex, 2); // p3 (caller who caught the lie) gets the turn!
   assert.equal(afterReveal.state.currentRankIndex, 1);
 });
 

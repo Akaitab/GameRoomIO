@@ -1150,3 +1150,49 @@ button {
   font-weight: 600;
   color: var(--muted);
 }
+
+
+/* Fix in-game chat panel sizing & prevent Send button clipping */
+.lobby.is-in-game .lobby-grid {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 10px;
+}
+
+.lobby.is-in-game .chat-card {
+  height: calc(100dvh - 104px);
+  max-height: calc(100dvh - 104px);
+  min-width: 0;
+  overflow: hidden;
+  padding: 14px;
+}
+
+.lobby.is-in-game .chat-form {
+  min-width: 0;
+  width: 100%;
+}
+
+.lobby.is-in-game .chat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.lobby.is-in-game .chat-row input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.lobby.is-in-game .chat-row .btn {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  white-space: nowrap;
+}
+
+.lobby.is-in-game .chat-meta {
+  min-width: 0;
+  width: 100%;
+  padding-right: 2px;
+}

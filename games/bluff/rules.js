@@ -429,12 +429,16 @@ function executeCallBluff(state, caller, at) {
 
   confirmPendingWins(state, at);
 
+  // Rules 1 & 2: Whoever wins the Bluff call gets the next turn!
+  // - If player A lied and player B called Bluff correctly -> B's turn.
+  // - If player A told the truth and player B called Bluff wrongly -> A's turn again (or next active if A won).
+  const turnWinner = wasBluff ? caller : playedBy;
+  const winnerIdx = turnWinner ? state.turnOrder.indexOf(turnWinner.id) : -1;
   const nextIndex = (() => {
-    const candidate = state.players[state.turnOrder[state.currentTurnIndex]];
-    if (candidate && candidate.status === "active" && candidate.hand.length > 0) {
-      return state.currentTurnIndex;
+    if (winnerIdx >= 0 && turnWinner && turnWinner.status === "active" && turnWinner.hand.length > 0) {
+      return winnerIdx;
     }
-    return findNextActiveIndex(state, state.currentTurnIndex);
+    return findNextActiveIndex(state, winnerIdx >= 0 ? winnerIdx : state.currentTurnIndex);
   })();
 
   state.nextTurnAfterReveal = {
