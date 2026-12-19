@@ -14,7 +14,7 @@
 // serverUrl is the server origin. The WebSocket path defaults to "/ws".
 
 export const config = Object.freeze({
-  serverUrl: "",
+  serverUrl: "wss://gameroomio.onrender.com",
   socketPath: "/ws",
 });
 
