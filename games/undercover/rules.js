@@ -8,7 +8,7 @@
 import { WORD_PAIRS } from "./words.js";
 
 export const UNDERCOVER_CONFIG = Object.freeze({
-  MIN_PLAYERS: 3,
+  MIN_PLAYERS: 2,
   MAX_PLAYERS: 16,
   RPS_DRAW_DELAY_MS: 2_000,
 });

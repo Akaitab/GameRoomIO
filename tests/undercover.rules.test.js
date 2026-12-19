@@ -32,10 +32,10 @@ function fixedRandom(value = 0) {
 }
 
 test("rejects invalid player counts for Undercover", () => {
-  assert.throws(() => createInitialState({ players: makePlayers(2), now: 0 }));
+  assert.throws(() => createInitialState({ players: makePlayers(1), now: 0 }));
   assert.throws(() => createInitialState({ players: makePlayers(17), now: 0 }));
-  const valid3 = createInitialState({ players: makePlayers(3), now: 0 });
-  assert.equal(valid3.players.length, 3);
+  const valid2 = createInitialState({ players: makePlayers(2), now: 0 });
+  assert.equal(valid2.players.length, 2);
   const valid16 = createInitialState({ players: makePlayers(16), now: 0 });
   assert.equal(valid16.players.length, 16);
 });

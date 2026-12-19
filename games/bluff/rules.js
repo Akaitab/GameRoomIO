@@ -261,6 +261,10 @@ export function createInitialState(context = {}) {
     players[id].hand = sortHand(players[id].hand);
   }
 
+  const rawStart = Number(random());
+  const safeStart = Number.isFinite(rawStart) ? Math.min(Math.max(rawStart, 0), 0.999999999) : 0;
+  const startingTurnIndex = Math.floor(safeStart * turnOrder.length);
+
   return {
     phase: "playing", // "playing" | "bluff_window" | "reveal" | "finished"
     deckCount,
@@ -268,7 +272,7 @@ export function createInitialState(context = {}) {
     players,
     pile: [],
     discardPile: [],
-    currentTurnIndex: 0,
+    currentTurnIndex: startingTurnIndex,
     currentRankIndex: 0,
     turnStartedAt: now,
     turnDeadlineAt: now + BLUFF_CONFIG.TURN_DURATION_MS,
@@ -379,7 +383,31 @@ function executePass(state, player, at) {
     return state;
   }
 
-  // Regular pass: do NOT close lastPlay.canCallBluff so others can still call Bluff!
+  // Regular pass: check if skipping passes over a pending winner who made the last play
+  // (e.g., 2-player game where A plays their last card and B skips, or 3+ players all skip around A).
+  const nextActiveIdx = findNextActiveIndex(state, state.currentTurnIndex);
+  if (state.lastPlay && state.lastPlay.canCallBluff) {
+    const leaderId = state.lastPlay.playerId;
+    const leader = state.players[leaderId];
+    if (leader && leader.status === "pending_win") {
+      const len = state.turnOrder.length;
+      let passedOverLeader = false;
+      for (let step = 1; step <= len; step += 1) {
+        const idx = (state.currentTurnIndex + step) % len;
+        if (state.turnOrder[idx] === leaderId) {
+          passedOverLeader = true;
+          break;
+        }
+        if (idx === nextActiveIdx) break;
+      }
+      if (passedOverLeader) {
+        setPileAside(state, leaderId, at, "set_aside");
+        return state;
+      }
+    }
+  }
+
+  // Do NOT close lastPlay.canCallBluff so others can still call Bluff!
   const seq = bumpSeq(state);
   state.lastAction = {
     seq,
@@ -389,7 +417,7 @@ function executePass(state, player, at) {
     at,
   };
 
-  state.currentTurnIndex = findNextActiveIndex(state, state.currentTurnIndex);
+  state.currentTurnIndex = nextActiveIdx;
   state.turnStartedAt = at;
   state.turnDeadlineAt = at + BLUFF_CONFIG.TURN_DURATION_MS;
   return state;

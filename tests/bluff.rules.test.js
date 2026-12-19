@@ -76,6 +76,7 @@ test("rank cycles A through K and wraps back to A", () => {
 
 test("validates turn order, hand ownership, and 1-4 card limits", () => {
   const state = createInitialState({ players: makePlayers(2), now: 0 });
+  state.currentTurnIndex = 0;
   const p1 = state.players.p1;
   const p2 = state.players.p2;
 
@@ -95,6 +96,7 @@ test("validates turn order, hand ownership, and 1-4 card limits", () => {
 
 test("truth resolution: caller picks up pile and nobody loses their turn", () => {
   const state = createInitialState({ players: makePlayers(3), now: 0 });
+  state.currentTurnIndex = 0;
   // Give p1 a guaranteed Ace (rankIndex 0)
   const ace = { id: "test-ace", rankIndex: 0, suit: "S" };
   state.players.p1.hand = [ace, { id: "test-2", rankIndex: 1, suit: "H" }];
@@ -127,6 +129,7 @@ test("truth resolution: caller picks up pile and nobody loses their turn", () =>
 
 test("lie resolution: player who lied picks up pile and turn order continues", () => {
   const state = createInitialState({ players: makePlayers(3), now: 0 });
+  state.currentTurnIndex = 0;
   state.players.p1.hand = [{ id: "lie-k", rankIndex: 12, suit: "S" }, { id: "keep-1", rankIndex: 5, suit: "H" }];
   state.players.p2.hand = [{ id: "p2-c1", rankIndex: 1, suit: "D" }];
   state.players.p3.hand = [{ id: "p3-c1", rankIndex: 2, suit: "C" }];
@@ -149,6 +152,7 @@ test("lie resolution: player who lied picks up pile and turn order continues", (
 
 test("win condition waits for bluff check; lied last play puts player back in game; last player loses", () => {
   const state = createInitialState({ players: makePlayers(2), now: 0 });
+  state.currentTurnIndex = 0;
   state.players.p1.hand = [{ id: "last-lie", rankIndex: 12, suit: "S" }];
   state.players.p2.hand = [{ id: "p2-1", rankIndex: 1, suit: "H" }];
   state.pile = [];
@@ -165,6 +169,7 @@ test("win condition waits for bluff check; lied last play puts player back in ga
 
   // Now test truthful last play -> p1 wins #1 and p2 loses #2
   const winState = createInitialState({ players: makePlayers(2), now: 0 });
+  winState.currentTurnIndex = 0;
   winState.players.p1.hand = [{ id: "last-ace", rankIndex: 0, suit: "S" }];
   winState.players.p2.hand = [{ id: "p2-1", rankIndex: 1, suit: "H" }];
   winState.pile = [];
@@ -185,6 +190,7 @@ test("win condition waits for bluff check; lied last play puts player back in ga
 
 test("hidden information is never leaked in getPublicState", () => {
   const state = createInitialState({ players: makePlayers(3), now: 0 });
+  state.currentTurnIndex = 0;
   const p1Card = state.players.p1.hand[0].id;
   const afterPlay = reduce(state, { name: BLUFF_EVENTS.PLAY, from: "p1", data: { cardIds: [p1Card] } }, { now: 100 }).state;
 
@@ -204,6 +210,7 @@ test("hidden information is never leaked in getPublicState", () => {
 
 test("turn timer auto-plays 1 card after 30s and disconnected player is auto-skipped", () => {
   const state = createInitialState({ players: makePlayers(2), now: 1000 });
+  state.currentTurnIndex = 0;
   const beforeCount = state.players.p1.hand.length;
 
   assert.equal(tick(state, { now: 1000 + BLUFF_CONFIG.TURN_DURATION_MS - 1 }), null);
@@ -249,17 +256,22 @@ test("room integration starts Bluff and keeps each player's hand private", () =>
     assert.equal(p2HandIds.has(id), false);
   }
 
-  // Playing a card works through the same transport event.
-  const firstCard = p1GameMsg.message.game.state.myHand[0].id;
-  const playOut = host.handle("c1", makeGameEvent({ name: BLUFF_EVENTS.PLAY, data: { cardIds: [firstCard] } }));
-  const updatedP2 = playOut.deliveries.find((d) => d.to === "c2" && d.message.type === "game:state");
-  assert.equal(updatedP2.message.game.state.pileCount, 1);
-  assert.equal("cards" in updatedP2.message.game.state.lastPlay, false);
+  // Playing a card works for whichever player was randomly chosen to start first.
+  const starterId = p1GameMsg.message.game.state.currentTurnPlayerId;
+  const starterConn = starterId === welcome1.playerId ? "c1" : "c2";
+  const starterMsg = starterConn === "c1" ? p1GameMsg : p2GameMsg;
+  const otherConn = starterConn === "c1" ? "c2" : "c1";
+  const firstCard = starterMsg.message.game.state.myHand[0].id;
+  const playOut = host.handle(starterConn, makeGameEvent({ name: BLUFF_EVENTS.PLAY, data: { cardIds: [firstCard] } }));
+  const updatedOther = playOut.deliveries.find((d) => d.to === otherConn && d.message.type === "game:state");
+  assert.equal(updatedOther.message.game.state.pileCount, 1);
+  assert.equal("cards" in updatedOther.message.game.state.lastPlay, false);
 });
 
 
 test("player can choose any claimed bluff rank", () => {
   const state = createInitialState({ players: makePlayers(2), now: 0 });
+  state.currentTurnIndex = 0;
   state.players.p1.hand = [{ id: "card-k", rankIndex: 12, suit: "S" }, { id: "card-2", rankIndex: 1, suit: "H" }];
   const after = reduce(state, {
     name: BLUFF_EVENTS.PLAY,
@@ -276,6 +288,7 @@ test("player can choose any claimed bluff rank", () => {
 
 test("returning leader skip sets pile aside face down with no reveal and fresh turn", () => {
   const state = createInitialState({ players: makePlayers(3), now: 0 });
+  state.currentTurnIndex = 0;
   const c1 = state.players.p1.hand[0].id;
   // p1 plays -> turn p2
   const s1 = reduce(state, { name: BLUFF_EVENTS.PLAY, from: "p1", data: { cardIds: [c1] } }, { now: 100 }).state;
@@ -298,6 +311,7 @@ test("returning leader skip sets pile aside face down with no reveal and fresh t
 
 test("returning leader play opens bluff-only window without passing turn", () => {
   const state = createInitialState({ players: makePlayers(3), now: 0 });
+  state.currentTurnIndex = 0;
   const [c1, c2] = state.players.p1.hand.map((c) => c.id);
   const s1 = reduce(state, { name: BLUFF_EVENTS.PLAY, from: "p1", data: { cardIds: [c1] } }, { now: 100 }).state;
   const s2 = reduce(s1, { name: BLUFF_EVENTS.PASS, from: "p2", data: {} }, { now: 200 }).state;
@@ -320,6 +334,7 @@ test("returning leader play opens bluff-only window without passing turn", () =>
 
 test("3-player game keeps going when 1 finishes and winner becomes spectator seeing all hands", () => {
   const state = createInitialState({ players: makePlayers(3), now: 0 });
+  state.currentTurnIndex = 0;
   state.players.p1.hand = [{ id: "win-ace", rankIndex: 0, suit: "S" }];
   state.players.p2.hand = [{ id: "p2-a", rankIndex: 1, suit: "H" }, { id: "p2-b", rankIndex: 2, suit: "D" }];
   state.players.p3.hand = [{ id: "p3-a", rankIndex: 3, suit: "C" }];
@@ -347,4 +362,33 @@ test("3-player game keeps going when 1 finishes and winner becomes spectator see
 
   // Spectator cannot call Bluff
   assert.throws(() => reduce(s2, { name: BLUFF_EVENTS.CALL_BLUFF, from: "p1", data: {} }, { now: 300 }));
+});
+
+
+test("starting player is chosen randomly from context.random", () => {
+  const s0 = createInitialState({ players: makePlayers(4), now: 0, random: () => 0.0 });
+  const s2 = createInitialState({ players: makePlayers(4), now: 0, random: () => 0.6 });
+  const s3 = createInitialState({ players: makePlayers(4), now: 0, random: () => 0.99 });
+  assert.equal(s0.currentTurnIndex, 0);
+  assert.equal(s2.currentTurnIndex, 2);
+  assert.equal(s3.currentTurnIndex, 3);
+});
+
+
+test("2-player game: when A plays their last card and B skips, A wins immediately", () => {
+  const state = createInitialState({ players: makePlayers(2), now: 0 });
+  state.currentTurnIndex = 0;
+  state.players.p1.hand = [{ id: "last-card", rankIndex: 0, suit: "S" }];
+  state.players.p2.hand = [{ id: "p2-1", rankIndex: 5, suit: "H" }];
+
+  const afterPlay = reduce(state, { name: BLUFF_EVENTS.PLAY, from: "p1", data: { cardIds: ["last-card"] } }, { now: 100 }).state;
+  assert.equal(afterPlay.players.p1.status, "pending_win");
+  assert.equal(afterPlay.currentTurnIndex, 1);
+
+  const afterSkip = reduce(afterPlay, { name: BLUFF_EVENTS.PASS, from: "p2", data: {} }, { now: 200 }).state;
+  assert.equal(afterSkip.phase, "finished");
+  assert.equal(afterSkip.players.p1.status, "won");
+  assert.equal(afterSkip.players.p1.finishRank, 1);
+  assert.equal(afterSkip.players.p2.status, "lost");
+  assert.equal(afterSkip.players.p2.finishRank, 2);
 });
