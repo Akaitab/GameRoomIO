@@ -53,6 +53,13 @@ test("hides other players' roles in getPublicState while letting Mafia teammates
   const mafView = getPublicState(state, mafias[0].id);
   assert.equal(mafView.players.find((p) => p.id === mafias[1].id).role, "mafia");
   assert.equal(mafView.players.find((p) => p.id === citizen.id).role, null);
+
+  // Doctors MUST NOT see other Doctors' roles
+  const doctors = state.players.filter((p) => p.role === "doctor");
+  const docView = getPublicState(state, doctors[0].id);
+  assert.equal(docView.players.find((p) => p.id === doctors[0].id).role, "doctor");
+  assert.equal(docView.players.find((p) => p.id === doctors[1].id).role, null);
+  assert.equal(docView.players.find((p) => p.id === mafias[0].id).role, null);
 });
 
 test("both Mafia must agree on 1 target before advancing to doctor_turn", () => {
@@ -106,7 +113,7 @@ test("doctor save prevents night elimination and day tie/skip sends everyone bac
   assert.equal(state.round, 2);
 });
 
-test("room integration: voting out Mafia ends game and awards +2 pts to Citizens/Doctors", () => {
+test("room integration: voting out Mafia ends game and awards +1 pt to Citizens/Doctors", () => {
   const host = createRoomHost({ games: { [mafiaGame.id]: mafiaGame } });
   const c1 = host.handle("c1", makeCreate("Alice"));
   const code = c1.deliveries[0].message.room.code;
@@ -194,7 +201,7 @@ test("full 10-player Mafia simulation: unanimous kills, saves, tie-skip, Mafia e
   assert.equal(state.winner, "citizens");
 });
 
-test("room integration: 8-player Mafia awards +2 pts to Citizens/Doctors on Citizen win", () => {
+test("room integration: 8-player Mafia awards +1 pt to Citizens/Doctors on Citizen win", () => {
   let nowMs = 0;
   const host = createRoomHost({ games: { [mafiaGame.id]: mafiaGame }, now: () => nowMs });
   const c1 = host.handle("c1", makeCreate("P1"));

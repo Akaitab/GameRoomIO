@@ -123,11 +123,13 @@ function createMafiaUI() {
           const pickedByCount = Object.values(choices).filter((tid) => tid === p.id).length;
           const meta = !p.alive
             ? "Eliminated"
-            : isTeammate
-              ? "Mafia teammate"
-              : pickedByCount > 0
-                ? `${pickedByCount} Mafia picked`
-                : "Alive";
+            : p.id === youId
+              ? "You"
+              : isTeammate
+                ? "Mafia"
+                : pickedByCount > 0
+                  ? `${pickedByCount} Mafia picked`
+                  : "Alive";
           grid.append(makePlayerCard(p, meta, {
             clickable: p.alive && !isTeammate,
             disabled: !p.alive || isTeammate,
@@ -184,7 +186,7 @@ function createMafiaUI() {
       const grid = el("div", "mf-grid");
       for (const p of view.players) {
         if (p.left) continue;
-        grid.append(makePlayerCard(p, p.alive ? "Alive" : "Eliminated"));
+        grid.append(makePlayerCard(p, p.id === youId ? "You" : (p.alive ? "Alive" : "Eliminated")));
       }
       panel.append(grid);
 

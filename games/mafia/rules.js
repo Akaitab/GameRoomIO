@@ -506,7 +506,7 @@ export function getPublicState(state, viewerId) {
       left: p.left,
       hasVoted: Boolean(state.votes[p.id]),
       voteCount: state.phase === "voting" || finished ? voteCounts[p.id] : 0,
-      role: finished || p.id === viewerId || (myRole === "mafia" && p.role === "mafia") || (myRole === "doctor" && p.role === "doctor")
+      role: finished || p.id === viewerId || (myRole === "mafia" && p.role === "mafia")
         ? p.role
         : null,
     })),
@@ -514,7 +514,7 @@ export function getPublicState(state, viewerId) {
     skipVotes: state.phase === "voting" || finished ? skipVotes : 0,
     totalVotesCast: Object.keys(state.votes).length,
     mafiaChoices: myRole === "mafia" ? { ...state.mafiaChoices } : null,
-    doctorChoices: myRole === "doctor" ? { ...state.doctorChoices } : null,
+    doctorChoices: myRole === "doctor" && state.doctorChoices[viewerId] ? { [viewerId]: state.doctorChoices[viewerId] } : null,
     lastNightOutcome: state.phase === "day_wake" || state.phase === "discussion" || state.phase === "voting" || finished
       ? state.lastNightOutcome
       : null,

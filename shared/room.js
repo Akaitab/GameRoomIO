@@ -318,8 +318,14 @@ export function createRoomHost(options = {}) {
         }
       } else if (state.winner === "citizens") {
         for (const p of state.players) {
-          if (p.role !== "mafia") awards.push({ playerId: p.id, gain: 2 });
+          if (p.role !== "mafia") awards.push({ playerId: p.id, gain: 1 });
         }
+      }
+    } else if (room.game.id === "draw" && Array.isArray(state.rankings)) {
+      const ptsByRank = { 1: 3, 2: 2, 3: 1 };
+      for (const entry of state.rankings) {
+        const gain = ptsByRank[entry.rank] || 0;
+        if (gain > 0) awards.push({ playerId: entry.playerId, gain });
       }
     }
 

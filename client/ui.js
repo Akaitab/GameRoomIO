@@ -58,6 +58,8 @@ export function createUI(handlers) {
     voteImposterBadge: byId("vote-imposter-badge"),
     startMafiaBtn: byId("start-mafia-btn"),
     voteMafiaBadge: byId("vote-mafia-badge"),
+    startDrawBtn: byId("start-draw-btn"),
+    voteDrawBadge: byId("vote-draw-badge"),
     gameStageBar: byId("game-stage-bar"),
     activeGameBadge: byId("active-game-badge"),
     chatToggleBtn: byId("chat-toggle-btn"),
@@ -231,6 +233,7 @@ export function createUI(handlers) {
     const canStartBluff = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const canStartImposter = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const canStartMafia = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
+    const canStartDraw = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const votes = room.gameVotes && typeof room.gameVotes === "object" ? room.gameVotes : {};
 
     elements.startBluffBtn.hidden = false;
@@ -245,16 +248,23 @@ export function createUI(handlers) {
     elements.startMafiaBtn.disabled = isOwner ? (!canStartMafia || !connected) : !connected;
     elements.startMafiaBtn.dataset.mode = isOwner ? "start" : "vote";
 
+    elements.startDrawBtn.hidden = false;
+    elements.startDrawBtn.disabled = isOwner ? (!canStartDraw || !connected) : !connected;
+    elements.startDrawBtn.dataset.mode = isOwner ? "start" : "vote";
+
     const bluffVotes = Array.isArray(votes.bluff) ? votes.bluff.length : 0;
     const imposterVotes = Array.isArray(votes.imposter) ? votes.imposter.length : 0;
     const mafiaVotes = Array.isArray(votes.mafia) ? votes.mafia.length : 0;
+    const drawVotes = Array.isArray(votes.draw) ? votes.draw.length : 0;
     elements.startBluffBtn.style.order = String(-bluffVotes);
     elements.startImposterBtn.style.order = String(-imposterVotes);
     elements.startMafiaBtn.style.order = String(-mafiaVotes);
+    elements.startDrawBtn.style.order = String(-drawVotes);
 
     syncTileVotes(elements.startBluffBtn, elements.voteBluffBadge, votes.bluff, youId);
     syncTileVotes(elements.startImposterBtn, elements.voteImposterBadge, votes.imposter, youId);
     syncTileVotes(elements.startMafiaBtn, elements.voteMafiaBadge, votes.mafia, youId);
+    syncTileVotes(elements.startDrawBtn, elements.voteDrawBadge, votes.draw, youId);
 
     elements.lobbyGameHint.textContent = isOwner
       ? "Choose a game to start"
@@ -557,6 +567,14 @@ export function createUI(handlers) {
       handlers.onVoteGame("mafia");
     } else {
       handlers.onStartGame("mafia");
+    }
+  });
+
+  elements.startDrawBtn.addEventListener("click", () => {
+    if (elements.startDrawBtn.dataset.mode === "vote") {
+      handlers.onVoteGame("draw");
+    } else {
+      handlers.onStartGame("draw");
     }
   });
 

@@ -1,7 +1,7 @@
 // Service worker: caches the complete app shell so the page opens without internet.
 // Bump CACHE_VERSION whenever a cached file changes.
 
-const CACHE_VERSION = "game-room-v17";
+const CACHE_VERSION = "game-room-v18";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -40,6 +40,12 @@ const APP_SHELL = [
   "./games/mafia/ui.js",
   "./games/mafia/mafia.css",
   "./games/mafia/assets/mafia-logo.jpg",
+  "./games/draw/index.js",
+  "./games/draw/rules.js",
+  "./games/draw/words.js",
+  "./games/draw/ui.js",
+  "./games/draw/draw.css",
+  "./games/draw/assets/draw-logo.jpg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/maskable-512.png",
