@@ -20,6 +20,7 @@ export const SUIT_SYMBOLS = Object.freeze({
 export const BLUFF_CONFIG = Object.freeze({
   MIN_PLAYERS: 2,
   MAX_PLAYERS: 16,
+  STARTING_HAND_SIZE: 10,
   MIN_PLAY_CARDS: 1,
   MAX_PLAY_CARDS: 4,
   TURN_DURATION_MS: 30_000,
@@ -30,12 +31,13 @@ export const BLUFF_CONFIG = Object.freeze({
 export const BLUFF_EVENTS = Object.freeze({
   PLAY: "play",
   CALL_BLUFF: "call_bluff",
+  PASS: "pass",
 });
 
 export function getDeckCount(playerCount) {
-  if (playerCount <= 5) return 1;
-  if (playerCount <= 10) return 2;
-  return 3;
+  // Enough 52-card decks so every player starts with exactly 10 cards.
+  // 2-5 -> 1 deck (52), 6-10 -> 2 decks (104), 11-15 -> 3 decks (156), 16 -> 4 decks (208).
+  return Math.max(1, Math.ceil((playerCount * BLUFF_CONFIG.STARTING_HAND_SIZE) / 52));
 }
 
 export function createDeck(deckCount) {
@@ -82,19 +84,7 @@ function cloneState(state) {
   return JSON.parse(JSON.stringify(state));
 }
 
-function getActivePlayingIndices(state) {
-  const indices = [];
-  for (let i = 0; i < state.turnOrder.length; i += 1) {
-    const p = state.players[state.turnOrder[i]];
-    if (p && p.status === "active" && p.hand.length > 0) {
-      indices.push(i);
-    }
-  }
-  return indices;
-}
-
 function getInGameIndices(state) {
-  // Players who haven't won yet and haven't left (active or pending_win).
   const indices = [];
   for (let i = 0; i < state.turnOrder.length; i += 1) {
     const p = state.players[state.turnOrder[i]];
@@ -130,17 +120,13 @@ function getNextFinishRank(state) {
 function syncConnections(state, contextPlayers) {
   if (!Array.isArray(contextPlayers)) return;
   const byId = new Map();
-  for (const cp of contextPlayers) {
-    byId.set(cp.id, cp);
-  }
+  for (const cp of contextPlayers) byId.set(cp.id, cp);
   for (const id of state.turnOrder) {
     const p = state.players[id];
     const cp = byId.get(id);
-    if (!p) continue;
-    if (cp) {
-      p.connected = cp.connected !== false;
-      p.nickname = cp.nickname || p.nickname;
-    }
+    if (!p || !cp) continue;
+    p.connected = cp.connected !== false;
+    p.nickname = cp.nickname || p.nickname;
   }
 }
 
@@ -199,9 +185,7 @@ function confirmPendingWins(state, at) {
       anyWon = true;
     }
   }
-  if (anyWon) {
-    state.rankings.sort((a, b) => a.rank - b.rank);
-  }
+  if (anyWon) state.rankings.sort((a, b) => a.rank - b.rank);
   return anyWon;
 }
 
@@ -230,10 +214,13 @@ export function createInitialState(context = {}) {
     };
   }
 
-  // Deal ALL cards evenly; leftovers go one each to the first players.
-  for (let i = 0; i < deck.length; i += 1) {
-    const playerId = turnOrder[i % turnOrder.length];
-    players[playerId].hand.push(deck[i]);
+  // Deal exactly 10 cards to every player.
+  let dealIndex = 0;
+  for (let round = 0; round < BLUFF_CONFIG.STARTING_HAND_SIZE; round += 1) {
+    for (let i = 0; i < turnOrder.length; i += 1) {
+      players[turnOrder[i]].hand.push(deck[dealIndex]);
+      dealIndex += 1;
+    }
   }
   for (const id of turnOrder) {
     players[id].hand = sortHand(players[id].hand);
@@ -246,7 +233,7 @@ export function createInitialState(context = {}) {
     players,
     pile: [],
     currentTurnIndex: 0,
-    currentRankIndex: 0, // Starts at Aces (index 0)
+    currentRankIndex: 0,
     turnStartedAt: now,
     turnDeadlineAt: now + BLUFF_CONFIG.TURN_DURATION_MS,
     lastPlay: null,
@@ -258,8 +245,7 @@ export function createInitialState(context = {}) {
   };
 }
 
-function executePlay(state, player, cardIds, at, autoPlayed = false) {
-  // Confirm any previous player's pending win now that the next play happened without a bluff call.
+function executePlay(state, player, cardIds, claimedRankIndex, at, autoPlayed = false) {
   confirmPendingWins(state, at);
   if (finalizeGameIfOneLeft(state, at)) {
     return state;
@@ -273,6 +259,14 @@ function executePlay(state, player, cardIds, at, autoPlayed = false) {
     throw new Error("You must play 1 to 4 cards.");
   }
 
+  let rankIndex = state.currentRankIndex;
+  if (claimedRankIndex !== undefined && claimedRankIndex !== null) {
+    if (!Number.isInteger(claimedRankIndex) || claimedRankIndex < 0 || claimedRankIndex >= RANKS.length) {
+      throw new Error("Invalid claimed rank.");
+    }
+    rankIndex = claimedRankIndex;
+  }
+
   const handById = new Map(player.hand.map((c) => [c.id, c]));
   const playedCards = [];
   for (const id of uniqueIds) {
@@ -284,12 +278,10 @@ function executePlay(state, player, cardIds, at, autoPlayed = false) {
   const selectedSet = new Set(uniqueIds);
   player.hand = player.hand.filter((c) => !selectedSet.has(c.id));
 
-  const claimedRankIndex = state.currentRankIndex;
   for (const card of playedCards) {
     state.pile.push(card);
   }
 
-  // Player emptied their hand; win is pending until everyone has a chance to call Bluff.
   if (player.hand.length === 0) {
     player.status = "pending_win";
   }
@@ -299,7 +291,7 @@ function executePlay(state, player, cardIds, at, autoPlayed = false) {
     playSeq,
     playerId: player.id,
     nickname: player.nickname,
-    rankIndex: claimedRankIndex,
+    rankIndex,
     count: playedCards.length,
     cards: playedCards,
     autoPlayed,
@@ -311,17 +303,40 @@ function executePlay(state, player, cardIds, at, autoPlayed = false) {
     type: autoPlayed ? "auto_play" : "play",
     playerId: player.id,
     count: playedCards.length,
-    rankIndex: claimedRankIndex,
+    rankIndex,
     at,
   };
 
-  // Advance turn & rank cycle.
-  const nextIndex = findNextActiveIndex(state, state.currentTurnIndex);
-  state.currentTurnIndex = nextIndex;
-  state.currentRankIndex = (state.currentRankIndex + 1) % RANKS.length;
+  state.currentTurnIndex = findNextActiveIndex(state, state.currentTurnIndex);
+  state.currentRankIndex = (rankIndex + 1) % RANKS.length;
   state.turnStartedAt = at;
   state.turnDeadlineAt = at + BLUFF_CONFIG.TURN_DURATION_MS;
 
+  return state;
+}
+
+function executePass(state, player, at) {
+  confirmPendingWins(state, at);
+  if (finalizeGameIfOneLeft(state, at)) {
+    return state;
+  }
+
+  if (state.lastPlay) {
+    state.lastPlay.canCallBluff = false;
+  }
+
+  const seq = bumpSeq(state);
+  state.lastAction = {
+    seq,
+    type: "pass",
+    playerId: player.id,
+    nickname: player.nickname,
+    at,
+  };
+
+  state.currentTurnIndex = findNextActiveIndex(state, state.currentTurnIndex);
+  state.turnStartedAt = at;
+  state.turnDeadlineAt = at + BLUFF_CONFIG.TURN_DURATION_MS;
   return state;
 }
 
@@ -340,16 +355,12 @@ function executeCallBluff(state, caller, at) {
   const claimedRankIndex = state.lastPlay.rankIndex;
   const revealedCards = state.lastPlay.cards.slice();
 
-  // Check if at least one played card did NOT match the claimed rank.
   const wasBluff = revealedCards.some((card) => card.rankIndex !== claimedRankIndex);
-
   const loser = wasBluff ? playedBy : caller;
   const pileCount = state.pile.length;
 
-  // Give entire pile to the loser (if still present).
   if (loser && loser.status !== "left") {
     loser.hand = sortHand(loser.hand.concat(state.pile));
-    // If they had been pending_win or even won earlier and called wrong, they're back in active play!
     if (loser.status === "pending_win") {
       loser.status = "active";
     } else if (loser.status === "won") {
@@ -361,10 +372,8 @@ function executeCallBluff(state, caller, at) {
   state.pile = [];
   state.lastPlay.canCallBluff = false;
 
-  // Confirm any pending win that survived the bluff call (e.g. caller called Truth on player's last card).
   confirmPendingWins(state, at);
 
-  // Save the next turn in order so neither the caller nor the liar loses a turn.
   const nextIndex = (() => {
     const candidate = state.players[state.turnOrder[state.currentTurnIndex]];
     if (candidate && candidate.status === "active" && candidate.hand.length > 0) {
@@ -416,7 +425,6 @@ export function reduce(currentState, event, context = {}) {
 
   const state = cloneState(currentState);
   const now = typeof context.now === "number" ? context.now : Date.now();
-  const random = typeof context.random === "function" ? context.random : Math.random;
   syncConnections(state, context.players);
 
   const actor = state.players[event.from];
@@ -434,6 +442,21 @@ export function reduce(currentState, event, context = {}) {
     return { state, effects: [] };
   }
 
+  if (event.name === BLUFF_EVENTS.PASS) {
+    if (state.phase !== "playing") {
+      throw new Error("Wait for the reveal to finish before skipping.");
+    }
+    const turnPlayerId = state.turnOrder[state.currentTurnIndex];
+    if (event.from !== turnPlayerId) {
+      throw new Error("It is not your turn.");
+    }
+    if (actor.status !== "active" || actor.hand.length === 0) {
+      throw new Error("You cannot skip right now.");
+    }
+    executePass(state, actor, now);
+    return { state, effects: [] };
+  }
+
   if (event.name === BLUFF_EVENTS.PLAY) {
     if (state.phase !== "playing") {
       throw new Error("Wait for the reveal to finish before playing.");
@@ -447,7 +470,10 @@ export function reduce(currentState, event, context = {}) {
     }
     const cardIds = event.data && Array.isArray(event.data.cardIds) ? event.data.cardIds : null;
     if (!cardIds) throw new Error("Select 1 to 4 cards to play.");
-    executePlay(state, actor, cardIds, now, false);
+    const claimedRankIndex = event.data && event.data.claimedRankIndex !== undefined
+      ? event.data.claimedRankIndex
+      : undefined;
+    executePlay(state, actor, cardIds, claimedRankIndex, now, false);
     return { state, effects: [] };
   }
 
@@ -471,7 +497,6 @@ export function tick(currentState, context = {}) {
           state.currentTurnIndex = state.nextTurnAfterReveal.currentTurnIndex;
           state.currentRankIndex = state.nextTurnAfterReveal.currentRankIndex;
         }
-        // Safety check: make sure current turn points to an active player with cards.
         const current = state.players[state.turnOrder[state.currentTurnIndex]];
         if (!current || current.status !== "active" || current.hand.length === 0) {
           state.currentTurnIndex = findNextActiveIndex(state, state.currentTurnIndex);
@@ -514,7 +539,7 @@ export function tick(currentState, context = {}) {
       const safe = Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 0.999999999) : 0;
       const pickIndex = Math.floor(safe * turnPlayer.hand.length);
       const picked = turnPlayer.hand[pickIndex];
-      executePlay(state, turnPlayer, [picked.id], now, true);
+      executePlay(state, turnPlayer, [picked.id], state.currentRankIndex, now, true);
       return { state, changed: true };
     }
   }
@@ -536,7 +561,6 @@ export function onPlayerLeave(currentState, playerId, context = {}) {
     player.status = "left";
     player.connected = false;
     player.hand = [];
-    // If they had a pending last play, disallow bluffing on it.
     if (state.lastPlay && state.lastPlay.playerId === playerId) {
       state.lastPlay.canCallBluff = false;
     }
@@ -561,7 +585,6 @@ export function onPlayerLeave(currentState, playerId, context = {}) {
   return { state, changed: true };
 }
 
-// Hidden-information boundary: NEVER return another player's hand or face-down pile cards!
 export function getPublicState(state, viewerId) {
   if (!state) return null;
 
@@ -594,7 +617,6 @@ export function getPublicState(state, viewerId) {
     }
     : null;
 
-  // Reveal carries the real cards ONLY during the bluff reveal phase.
   const reveal = state.phase === "reveal" && state.reveal
     ? {
       revealSeq: state.reveal.revealSeq,

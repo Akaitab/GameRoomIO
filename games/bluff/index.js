@@ -16,7 +16,7 @@ export const bluffGame = Object.freeze({
   title: "Bluff",
   minPlayers: BLUFF_CONFIG.MIN_PLAYERS,
   maxPlayers: BLUFF_CONFIG.MAX_PLAYERS,
-  events: Object.freeze([BLUFF_EVENTS.PLAY, BLUFF_EVENTS.CALL_BLUFF]),
+  events: Object.freeze([BLUFF_EVENTS.PLAY, BLUFF_EVENTS.CALL_BLUFF, BLUFF_EVENTS.PASS]),
   createInitialState,
   reduce,
   tick,

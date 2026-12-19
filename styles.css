@@ -1074,3 +1074,23 @@ button {
     max-height: 320px;
   }
 }
+
+
+/* Expand app to nearly full screen during an active game */
+.app:has(.lobby.is-in-game) {
+  width: 100%;
+  max-width: none;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + 4px)
+    clamp(6px, 1.4vw, 14px)
+    calc(env(safe-area-inset-bottom, 0px) + 6px);
+}
+
+.app:has(.lobby.is-in-game) .topbar {
+  min-height: 44px;
+  padding: 2px 4px 6px;
+}
+
+.lobby.is-in-game .lobby-grid {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}

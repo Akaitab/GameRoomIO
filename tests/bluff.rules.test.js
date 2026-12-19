@@ -37,37 +37,21 @@ function fixedRandomSequence(values) {
   };
 }
 
-test("deck scaling matches player counts with no jokers", () => {
+test("deck scaling supplies enough decks for 10 cards per player", () => {
   for (const n of [2, 3, 4, 5]) assert.equal(getDeckCount(n), 1);
   for (const n of [6, 7, 8, 9, 10]) assert.equal(getDeckCount(n), 2);
-  for (const n of [11, 12, 13, 14, 15, 16]) assert.equal(getDeckCount(n), 3);
-
-  const s5 = createInitialState({ players: makePlayers(5), now: 0 });
-  const total5 = Object.values(s5.players).reduce((sum, p) => sum + p.hand.length, 0);
-  assert.equal(total5, 52);
-
-  const s6 = createInitialState({ players: makePlayers(6), now: 0 });
-  const total6 = Object.values(s6.players).reduce((sum, p) => sum + p.hand.length, 0);
-  assert.equal(total6, 104);
-
-  const s16 = createInitialState({ players: makePlayers(16), now: 0 });
-  const total16 = Object.values(s16.players).reduce((sum, p) => sum + p.hand.length, 0);
-  assert.equal(total16, 156);
+  for (const n of [11, 12, 13, 14, 15]) assert.equal(getDeckCount(n), 3);
+  assert.equal(getDeckCount(16), 4);
 });
 
-test("dealing distributes all cards with leftovers to first players", () => {
-  // 3 players, 52 cards => 18, 17, 17
-  const s3 = createInitialState({ players: makePlayers(3), now: 0 });
-  assert.deepEqual(
-    s3.turnOrder.map((id) => s3.players[id].hand.length),
-    [18, 17, 17],
-  );
-
-  // 16 players, 156 cards => 12 players get 10, 4 players get 9
-  const s16 = createInitialState({ players: makePlayers(16), now: 0 });
-  const counts16 = s16.turnOrder.map((id) => s16.players[id].hand.length);
-  assert.deepEqual(counts16.slice(0, 12), Array(12).fill(10));
-  assert.deepEqual(counts16.slice(12), Array(4).fill(9));
+test("every player starts with exactly 10 cards", () => {
+  for (const count of [2, 3, 5, 6, 10, 16]) {
+    const s = createInitialState({ players: makePlayers(count), now: 0 });
+    assert.deepEqual(
+      s.turnOrder.map((id) => s.players[id].hand.length),
+      Array(count).fill(10),
+    );
+  }
 });
 
 test("rejects invalid player counts", () => {
@@ -259,8 +243,8 @@ test("room integration starts Bluff and keeps each player's hand private", () =>
 
   const p1HandIds = new Set(p1GameMsg.message.game.state.myHand.map((c) => c.id));
   const p2HandIds = new Set(p2GameMsg.message.game.state.myHand.map((c) => c.id));
-  assert.equal(p1HandIds.size, 26);
-  assert.equal(p2HandIds.size, 26);
+  assert.equal(p1HandIds.size, 10);
+  assert.equal(p2HandIds.size, 10);
   for (const id of p1HandIds) {
     assert.equal(p2HandIds.has(id), false);
   }
@@ -271,4 +255,33 @@ test("room integration starts Bluff and keeps each player's hand private", () =>
   const updatedP2 = playOut.deliveries.find((d) => d.to === "c2" && d.message.type === "game:state");
   assert.equal(updatedP2.message.game.state.pileCount, 1);
   assert.equal("cards" in updatedP2.message.game.state.lastPlay, false);
+});
+
+
+test("player can choose any claimed bluff rank", () => {
+  const state = createInitialState({ players: makePlayers(2), now: 0 });
+  state.players.p1.hand = [{ id: "card-k", rankIndex: 12, suit: "S" }, { id: "card-2", rankIndex: 1, suit: "H" }];
+  const after = reduce(state, {
+    name: BLUFF_EVENTS.PLAY,
+    from: "p1",
+    data: { cardIds: ["card-k"], claimedRankIndex: 12 },
+  }, { now: 100 }).state;
+  assert.equal(after.lastPlay.rankIndex, 12);
+
+  // Calling bluff fails because it really is a King!
+  const called = reduce(after, { name: BLUFF_EVENTS.CALL_BLUFF, from: "p2", data: {} }, { now: 200 }).state;
+  assert.equal(called.reveal.wasBluff, false);
+  assert.equal(called.reveal.loserId, "p2");
+});
+
+test("player can skip turn without playing or calling bluff", () => {
+  const state = createInitialState({ players: makePlayers(3), now: 0 });
+  const c1 = state.players.p1.hand[0].id;
+  const s1 = reduce(state, { name: BLUFF_EVENTS.PLAY, from: "p1", data: { cardIds: [c1] } }, { now: 100 }).state;
+  assert.equal(s1.currentTurnIndex, 1);
+
+  const s2 = reduce(s1, { name: BLUFF_EVENTS.PASS, from: "p2", data: {} }, { now: 200 }).state;
+  assert.equal(s2.currentTurnIndex, 2);
+  assert.equal(s2.lastAction.type, "pass");
+  assert.equal(s2.lastPlay.canCallBluff, false);
 });
