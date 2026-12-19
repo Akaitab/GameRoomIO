@@ -52,17 +52,45 @@ export function createUI(handlers) {
     lobbyGameBar: byId("lobby-game-bar"),
     lobbyGameHint: byId("lobby-game-hint"),
     startBluffBtn: byId("start-bluff-btn"),
-    startUndercoverBtn: byId("start-undercover-btn"),
+    startImposterBtn: byId("start-imposter-btn"),
     voteBluffBadge: byId("vote-bluff-badge"),
-    voteUndercoverBadge: byId("vote-undercover-badge"),
+    voteImposterBadge: byId("vote-imposter-badge"),
     gameStageBar: byId("game-stage-bar"),
     activeGameBadge: byId("active-game-badge"),
     chatToggleBtn: byId("chat-toggle-btn"),
     backToLobbyBtn: byId("back-to-lobby-btn"),
     gameHost: byId("game-host"),
+    appRoot: document.querySelector(".app"),
+    skinPreview: byId("skin-preview"),
+    skinRandomBtn: byId("skin-random-btn"),
+    skinColorPrev: byId("skin-color-prev"),
+    skinColorNext: byId("skin-color-next"),
+    skinEyesPrev: byId("skin-eyes-prev"),
+    skinEyesNext: byId("skin-eyes-next"),
+    skinEyesLabel: byId("skin-eyes-label"),
+    skinMouthPrev: byId("skin-mouth-prev"),
+    skinMouthNext: byId("skin-mouth-next"),
+    skinMouthLabel: byId("skin-mouth-label"),
   };
 
   let homeMode = "create";
+  let currentSkin = loadSavedSkin();
+
+  function renderSkinBuilder() {
+    if (!elements.skinPreview) return;
+    elements.skinPreview.replaceChildren(renderAvatarSvg(currentSkin, 72));
+    if (elements.skinEyesLabel) elements.skinEyesLabel.textContent = EYE_NAMES[currentSkin.eyes];
+    if (elements.skinMouthLabel) elements.skinMouthLabel.textContent = MOUTH_NAMES[currentSkin.mouth];
+    saveSkin(currentSkin);
+  }
+
+  function cycleSkin(key, delta, max) {
+    currentSkin = {
+      ...currentSkin,
+      [key]: (currentSkin[key] + delta + max) % max,
+    };
+    renderSkinBuilder();
+  }
   let busyScope = null;
   let currentYouId = null;
   let connected = false;
@@ -149,6 +177,7 @@ export function createUI(handlers) {
     hideToast();
     elements.lobbyScreen.hidden = true;
     elements.homeScreen.hidden = false;
+    if (elements.appRoot) elements.appRoot.classList.add("is-home");
     elements.leaveButton.hidden = true;
     unmountGame();
     currentYouId = null;
@@ -200,19 +229,24 @@ export function createUI(handlers) {
     const isOwner = youId === room.ownerId;
     const count = Array.isArray(room.players) ? room.players.length : 0;
     const canStartBluff = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
-    const canStartUndercover = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
+    const canStartImposter = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const votes = room.gameVotes && typeof room.gameVotes === "object" ? room.gameVotes : {};
 
     elements.startBluffBtn.hidden = false;
     elements.startBluffBtn.disabled = isOwner ? (!canStartBluff || !connected) : !connected;
     elements.startBluffBtn.dataset.mode = isOwner ? "start" : "vote";
 
-    elements.startUndercoverBtn.hidden = false;
-    elements.startUndercoverBtn.disabled = isOwner ? (!canStartUndercover || !connected) : !connected;
-    elements.startUndercoverBtn.dataset.mode = isOwner ? "start" : "vote";
+    elements.startImposterBtn.hidden = false;
+    elements.startImposterBtn.disabled = isOwner ? (!canStartImposter || !connected) : !connected;
+    elements.startImposterBtn.dataset.mode = isOwner ? "start" : "vote";
+
+    const bluffVotes = Array.isArray(votes.bluff) ? votes.bluff.length : 0;
+    const imposterVotes = Array.isArray(votes.imposter) ? votes.imposter.length : 0;
+    elements.startBluffBtn.style.order = String(-bluffVotes);
+    elements.startImposterBtn.style.order = String(-imposterVotes);
 
     syncTileVotes(elements.startBluffBtn, elements.voteBluffBadge, votes.bluff, youId);
-    syncTileVotes(elements.startUndercoverBtn, elements.voteUndercoverBadge, votes.undercover, youId);
+    syncTileVotes(elements.startImposterBtn, elements.voteImposterBadge, votes.imposter, youId);
 
     elements.lobbyGameHint.textContent = isOwner
       ? "Choose a game to start"
@@ -289,16 +323,17 @@ export function createUI(handlers) {
     elements.playerCount.textContent = `${room.players.length} / ${PROTOCOL.MAX_PLAYERS}`;
     const fragment = document.createDocumentFragment();
 
-    for (const player of room.players) {
+    const sortedPlayers = [...room.players].sort((a, b) => (b.points || 0) - (a.points || 0));
+    for (const player of sortedPlayers) {
       const item = document.createElement("li");
       item.className = "player";
       if (!player.connected) item.classList.add("player--offline");
       if (player.id === youId) item.classList.add("player--you");
 
       const avatar = document.createElement("span");
-      avatar.className = "avatar";
+      avatar.className = "avatar avatar--skin";
       avatar.setAttribute("aria-hidden", "true");
-      avatar.textContent = avatarLetter(player.nickname);
+      avatar.append(renderAvatarSvg(player.skin, 38));
 
       const info = document.createElement("div");
       info.className = "player-info";
@@ -339,7 +374,12 @@ export function createUI(handlers) {
         info.append(sub);
       }
 
-      item.append(avatar, info);
+      const pts = Number.isFinite(player.points) ? player.points : 0;
+      const ptsBadge = document.createElement("span");
+      ptsBadge.className = "points-badge";
+      ptsBadge.textContent = `${pts} pt${pts === 1 ? "" : "s"}`;
+
+      item.append(avatar, info, ptsBadge);
 
       if (youId === room.ownerId && player.id !== youId) {
         const kickButton = document.createElement("button");
@@ -382,6 +422,7 @@ export function createUI(handlers) {
     clearHomeAlert();
     elements.homeScreen.hidden = true;
     elements.lobbyScreen.hidden = false;
+    if (elements.appRoot) elements.appRoot.classList.remove("is-home");
     elements.leaveButton.hidden = false;
     currentYouId = youId;
     currentOwnerId = room.ownerId;
@@ -439,7 +480,7 @@ export function createUI(handlers) {
     }
 
     clearHomeAlert();
-    handlers.onCreate(nickname);
+    handlers.onCreate(nickname, currentSkin);
   });
 
   elements.joinForm.addEventListener("submit", (event) => {
@@ -463,8 +504,22 @@ export function createUI(handlers) {
     }
 
     clearHomeAlert();
-    handlers.onJoin(code, nickname);
+    handlers.onJoin(code, nickname, currentSkin);
   });
+
+  renderSkinBuilder();
+  if (elements.skinRandomBtn) {
+    elements.skinRandomBtn.addEventListener("click", () => {
+      currentSkin = randomSkin();
+      renderSkinBuilder();
+    });
+  }
+  if (elements.skinColorPrev) elements.skinColorPrev.addEventListener("click", () => cycleSkin("color", -1, SKIN_COLORS.length));
+  if (elements.skinColorNext) elements.skinColorNext.addEventListener("click", () => cycleSkin("color", 1, SKIN_COLORS.length));
+  if (elements.skinEyesPrev) elements.skinEyesPrev.addEventListener("click", () => cycleSkin("eyes", -1, EYE_NAMES.length));
+  if (elements.skinEyesNext) elements.skinEyesNext.addEventListener("click", () => cycleSkin("eyes", 1, EYE_NAMES.length));
+  if (elements.skinMouthPrev) elements.skinMouthPrev.addEventListener("click", () => cycleSkin("mouth", -1, MOUTH_NAMES.length));
+  if (elements.skinMouthNext) elements.skinMouthNext.addEventListener("click", () => cycleSkin("mouth", 1, MOUTH_NAMES.length));
 
   elements.leaveButton.addEventListener("click", () => {
     handlers.onLeave();
@@ -478,11 +533,11 @@ export function createUI(handlers) {
     }
   });
 
-  elements.startUndercoverBtn.addEventListener("click", () => {
-    if (elements.startUndercoverBtn.dataset.mode === "vote") {
-      handlers.onVoteGame("undercover");
+  elements.startImposterBtn.addEventListener("click", () => {
+    if (elements.startImposterBtn.dataset.mode === "vote") {
+      handlers.onVoteGame("imposter");
     } else {
-      handlers.onStartGame("undercover");
+      handlers.onStartGame("imposter");
     }
   });
 

@@ -19,10 +19,10 @@
 
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./games/bluff/bluff.css">
-  <link rel="stylesheet" href="./games/undercover/undercover.css">
+  <link rel="stylesheet" href="./games/imposter/imposter.css">
 </head>
 <body>
-  <div class="app">
+  <div class="app is-home">
     <header class="topbar">
       <a class="brand" href="./" aria-label="Game Room home">
         <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
@@ -33,13 +33,35 @@
 
     <main id="main" class="main">
       <section id="home-screen" class="screen home" aria-labelledby="home-title">
-        <div class="hero">
-          <p class="eyebrow">Up to 16 players</p>
-          <h1 id="home-title">A room for your crew.</h1>
-          <p class="hero-text">Create a room, share the code, and chat together. No account needed.</p>
+        <div class="home-brand-hero">
+          <span class="brand-mark brand-mark--xl" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+          <h1 id="home-title" class="home-brand-title">Game Room</h1>
         </div>
 
         <div class="card home-card">
+          <div class="skin-builder" aria-label="Customize your character">
+            <div class="skin-preview-wrap">
+              <div id="skin-preview" class="skin-preview"></div>
+              <button id="skin-random-btn" class="skin-random-btn" type="button" title="Randomize skin" aria-label="Randomize skin">Shuffle</button>
+            </div>
+            <div class="skin-controls">
+              <div class="skin-row">
+                <button id="skin-color-prev" class="skin-arrow" type="button" aria-label="Previous color">‹</button>
+                <span class="skin-row-label">Color</span>
+                <button id="skin-color-next" class="skin-arrow" type="button" aria-label="Next color">›</button>
+              </div>
+              <div class="skin-row">
+                <button id="skin-eyes-prev" class="skin-arrow" type="button" aria-label="Previous eyes">‹</button>
+                <span id="skin-eyes-label" class="skin-row-label">Dots</span>
+                <button id="skin-eyes-next" class="skin-arrow" type="button" aria-label="Next eyes">›</button>
+              </div>
+              <div class="skin-row">
+                <button id="skin-mouth-prev" class="skin-arrow" type="button" aria-label="Previous mouth">‹</button>
+                <span id="skin-mouth-label" class="skin-row-label">Smile</span>
+                <button id="skin-mouth-next" class="skin-arrow" type="button" aria-label="Next mouth">›</button>
+              </div>
+            </div>
+          </div>
           <div class="segmented" role="tablist" aria-label="Room action">
             <button id="tab-create" class="segment" type="button" role="tab" aria-selected="true" aria-controls="create-panel">Create room</button>
             <button id="tab-join" class="segment" type="button" role="tab" aria-selected="false" aria-controls="join-panel" tabindex="-1">Join room</button>
@@ -135,11 +157,11 @@
               <span class="game-tile-meta">2–16 players</span>
               <span id="vote-bluff-badge" class="game-vote-badge" hidden>▲ 0</span>
             </button>
-            <button id="start-undercover-btn" class="game-tile" type="button" aria-label="Start Undercover">
-              <img class="game-tile-logo" src="./games/undercover/assets/undercover-logo.jpg" alt="Undercover logo">
-              <span class="game-tile-title">Undercover</span>
+            <button id="start-imposter-btn" class="game-tile" type="button" aria-label="Start Imposter">
+              <img class="game-tile-logo" src="./games/imposter/assets/imposter-logo.jpg" alt="Imposter logo">
+              <span class="game-tile-title">Imposter</span>
               <span class="game-tile-meta">2–16 players</span>
-              <span id="vote-undercover-badge" class="game-vote-badge" hidden>▲ 0</span>
+              <span id="vote-imposter-badge" class="game-vote-badge" hidden>▲ 0</span>
             </button>
           </div>
         </div>
@@ -148,7 +170,7 @@
           <span id="active-game-badge" class="pill" data-state="online">Playing Bluff</span>
           <div class="game-stage-actions">
             <button id="chat-toggle-btn" class="btn btn-ghost" type="button" aria-expanded="false">Chat</button>
-            <button id="back-to-lobby-btn" class="btn btn-ghost" type="button" hidden>End game</button>
+            <button id="back-to-lobby-btn" class="btn btn-force-end" type="button" hidden>Force End Game</button>
           </div>
         </div>
 

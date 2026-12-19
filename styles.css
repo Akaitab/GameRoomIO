@@ -1263,3 +1263,188 @@ button {
 .game-vote-badge.is-upvoted {
   background: #16a34a;
 }
+
+/* Centered home screen & large logo */
+.app.is-home .topbar {
+  display: none;
+}
+
+.app.is-home .main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 24px 16px;
+}
+
+.home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 440px;
+  gap: 22px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.home-brand-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-mark--xl {
+  width: 74px;
+  height: 74px;
+  border-radius: 22px;
+  padding: 15px;
+  gap: 7px;
+  box-shadow: 0 14px 34px rgba(49, 46, 129, 0.28);
+}
+
+.brand-mark--xl span {
+  border-radius: 5px;
+}
+
+.home-brand-title {
+  margin: 0;
+  font-size: clamp(2.4rem, 7vw, 3.4rem);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  background: linear-gradient(135deg, #312e81 0%, #6366f1 55%, #ec4899 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.home-card {
+  width: 100%;
+  text-align: left;
+}
+
+/* Skribbl.io-style skin builder */
+.skin-builder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 14px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: rgba(79, 70, 229, 0.06);
+  border: 1px solid rgba(79, 70, 229, 0.14);
+}
+
+.skin-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.skin-preview {
+  width: 82px;
+  height: 82px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 2px solid rgba(49, 46, 129, 0.14);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 16px rgba(43, 36, 75, 0.1);
+}
+
+.skin-random-btn {
+  padding: 3px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid rgba(49, 46, 129, 0.2);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--brand);
+  cursor: pointer;
+}
+
+.skin-random-btn:hover {
+  background: rgba(79, 70, 229, 0.08);
+}
+
+.skin-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  max-width: 190px;
+}
+
+.skin-row {
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid rgba(49, 46, 129, 0.14);
+  border-radius: 10px;
+  padding: 3px;
+}
+
+.skin-arrow {
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(79, 70, 229, 0.1);
+  color: var(--brand);
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.skin-arrow:hover {
+  background: var(--brand);
+  color: #fff;
+}
+
+.skin-row-label {
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.avatar--skin {
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  display: grid;
+  place-items: center;
+}
+
+/* Points badge in lobby player list */
+.points-badge {
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #312e81;
+  background: rgba(99, 102, 241, 0.14);
+  white-space: nowrap;
+}
+
+/* Force End Game button */
+.btn-force-end {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  font-weight: 700;
+}
+
+.btn-force-end:hover {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+}

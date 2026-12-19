@@ -399,25 +399,25 @@ export function createRoomController(options = {}) {
     return true;
   }
 
-  function createRoom(nickname) {
+  function createRoom(nickname, skin) {
     if (phase !== "home") return false;
     phase = "joining";
     session = null;
-    pending = { kind: "create", nickname: String(nickname ?? "") };
+    pending = { kind: "create", nickname: String(nickname ?? ""), skin };
     emit("busy", { scope: "create", busy: true });
-    openConnection(makeCreate(pending.nickname));
+    openConnection(makeCreate(pending.nickname, skin));
     return true;
   }
 
-  function joinRoom(roomCode, nickname) {
+  function joinRoom(roomCode, nickname, skin) {
     if (phase !== "home") return false;
     const code = normalizeRoomCode(String(roomCode ?? ""));
     const name = String(nickname ?? "");
     phase = "joining";
     session = null;
-    pending = { kind: "join", roomCode: code, nickname: name };
+    pending = { kind: "join", roomCode: code, nickname: name, skin };
     emit("busy", { scope: "join", busy: true });
-    openConnection(makeJoin(code, name));
+    openConnection(makeJoin(code, name, undefined, skin));
     return true;
   }
 

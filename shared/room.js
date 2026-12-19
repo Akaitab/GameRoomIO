@@ -87,12 +87,28 @@ function closeClient(out, to, code, reason) {
   out.closes.push({ to, code, reason });
 }
 
+function sanitizeSkin(skin) {
+  if (!skin || typeof skin !== "object") return { color: 0, eyes: 0, mouth: 0 };
+  const clamp = (val, max) => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return 0;
+    return ((Math.trunc(n) % max) + max) % max;
+  };
+  return {
+    color: clamp(skin.color, 10),
+    eyes: clamp(skin.eyes, 6),
+    mouth: clamp(skin.mouth, 6),
+  };
+}
+
 function publicPlayers(room) {
   return room.players.map((player) => ({
     id: player.id,
     nickname: player.nickname,
     connected: player.connected,
     isOwner: player.id === room.ownerId,
+    points: Number.isFinite(player.points) ? player.points : 0,
+    skin: sanitizeSkin(player.skin),
   }));
 }
 
@@ -188,7 +204,7 @@ export function createRoomHost(options = {}) {
     return `${defaultMakeToken()}-${room.nextPlayerNumber}-${room.code}`;
   }
 
-  function newPlayer(room, nickname, at) {
+  function newPlayer(room, nickname, at, skin) {
     const player = {
       id: `p${room.nextPlayerNumber}`,
       nickname,
@@ -198,6 +214,8 @@ export function createRoomHost(options = {}) {
       disconnectedAt: null,
       joinedAt: at,
       chatTimes: [],
+      points: 0,
+      skin: sanitizeSkin(skin),
     };
     room.nextPlayerNumber += 1;
     room.players.push(player);
@@ -273,7 +291,49 @@ export function createRoomHost(options = {}) {
     }
   }
 
+  function maybeAwardPoints(room, out) {
+    if (!room.game || !room.game.active || !room.game.state || room.game.pointsAwarded) return;
+    const state = room.game.state;
+    if (state.phase !== "finished") return;
+
+    const awards = [];
+    if (room.game.id === "bluff" && Array.isArray(state.rankings)) {
+      const ptsByRank = { 1: 3, 2: 2, 3: 1 };
+      for (const entry of state.rankings) {
+        const gain = ptsByRank[entry.rank] || 0;
+        if (gain > 0) awards.push({ playerId: entry.playerId, gain });
+      }
+    } else if (room.game.id === "imposter") {
+      if (state.winner === "imposter" && state.imposterId) {
+        awards.push({ playerId: state.imposterId, gain: 3 });
+      } else if (state.winner === "everyone_else") {
+        for (const p of room.players) {
+          if (p.id !== state.imposterId) awards.push({ playerId: p.id, gain: 1 });
+        }
+      }
+    }
+
+    room.game.pointsAwarded = true;
+    if (awards.length === 0) return;
+
+    const summary = [];
+    for (const { playerId, gain } of awards) {
+      const target = room.players.find((p) => p.id === playerId);
+      if (target) {
+        target.points = (Number.isFinite(target.points) ? target.points : 0) + gain;
+        summary.push(`+${gain} ${target.nickname}`);
+      }
+    }
+
+    if (summary.length > 0) {
+      broadcastMessage(room, playersMessage(room), out);
+      const note = addSystemMessage(room, `Points awarded: ${summary.join(", ")}.`, now());
+      broadcastMessage(room, { type: SERVER_MESSAGE_TYPES.SYSTEM, message: note }, out);
+    }
+  }
+
   function broadcastGameState(room, out) {
+    maybeAwardPoints(room, out);
     for (const player of room.players) {
       if (player.connected && player.clientId) {
         deliver(out, player.clientId, {
@@ -389,7 +449,7 @@ export function createRoomHost(options = {}) {
 
     const room = createRoomRecord(code, at);
     rooms[code] = room;
-    const player = newPlayer(room, nickname, at);
+    const player = newPlayer(room, nickname, at, message.skin);
     room.ownerId = player.id;
     bindConnection(clientId, room, player);
     addSystemMessage(room, `${nickname} created the room.`, at);
@@ -452,7 +512,7 @@ export function createRoomHost(options = {}) {
       fail(ERROR_CODES.NICKNAME_TAKEN);
     }
 
-    const player = newPlayer(room, nickname, at);
+    const player = newPlayer(room, nickname, at, message.skin);
     bindConnection(clientId, room, player);
     const note = addSystemMessage(room, `${nickname} joined.`, at);
     deliver(out, clientId, welcomeMessage(room, player, games));

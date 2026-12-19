@@ -90,13 +90,16 @@ export const CLOSE_CODES = Object.freeze({
 });
 
 // Client -> host messages. Keep these small and JSON-serializable.
-export function makeCreate(nickname) {
-  return { type: CLIENT_MESSAGE_TYPES.CREATE, nickname };
+export function makeCreate(nickname, skin) {
+  const message = { type: CLIENT_MESSAGE_TYPES.CREATE, nickname };
+  if (skin && typeof skin === "object") message.skin = skin;
+  return message;
 }
 
-export function makeJoin(roomCode, nickname, token) {
+export function makeJoin(roomCode, nickname, token, skin) {
   const message = { type: CLIENT_MESSAGE_TYPES.JOIN, roomCode, nickname };
   if (token) message.token = token;
+  if (skin && typeof skin === "object") message.skin = skin;
   return message;
 }
 

@@ -9,8 +9,8 @@ const controller = createRoomController();
 let ui = null;
 
 ui = createUI({
-  onCreate: (nickname) => controller.createRoom(nickname),
-  onJoin: (roomCode, nickname) => controller.joinRoom(roomCode, nickname),
+  onCreate: (nickname, skin) => controller.createRoom(nickname, skin),
+  onJoin: (roomCode, nickname, skin) => controller.joinRoom(roomCode, nickname, skin),
   onLeave: () => controller.leaveRoom(),
   onKick: (playerId, nickname) => {
     const agreed = window.confirm(`Kick ${nickname} from the room?`);
