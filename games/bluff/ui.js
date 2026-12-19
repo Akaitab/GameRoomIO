@@ -8,12 +8,21 @@ import {
   BLUFF_CONFIG,
   BLUFF_EVENTS,
 } from "./rules.js";
+import { bluffSound } from "./sound.js";
 
 const COURT_IMAGES = Object.freeze({
   10: "./games/bluff/assets/card-jack.jpg",
   11: "./games/bluff/assets/card-queen.jpg",
   12: "./games/bluff/assets/card-king.jpg",
 });
+
+function hashSeed(index) {
+  let x = (index + 1) * 2654435761;
+  x ^= x >>> 13;
+  x *= 1274126177;
+  x ^= x >>> 16;
+  return ((x >>> 0) % 10000) / 10000; // 0..1
+}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -104,15 +113,14 @@ function buildCardFace(card, extraClass = "") {
     }
     node.append(pips);
   } else {
-    // Court cards J, Q, K with custom local portrait images
-    const court = el("div", "bluff-court bluff-court--img");
+    // Full-card-face J, Q, K custom portrait images with crisp corner badges on top
+    node.classList.add("bluff-card--court");
     const img = document.createElement("img");
     img.src = COURT_IMAGES[card.rankIndex];
     img.alt = `${rankText}`;
     img.draggable = false;
-    img.className = "bluff-court-art";
-    court.append(img);
-    node.append(court);
+    img.className = "bluff-court-art-full";
+    node.prepend(img);
   }
 
   return node;
@@ -193,12 +201,37 @@ function createBluffUI() {
   let fxLayer = null;
   let rankModalOverlay = null;
   let chosenClaimRank = 0;
+  let popupTimer = null;
   let refs = {};
 
   function getSeatElement(playerId) {
     if (!root) return null;
     if (playerId === api.getYouId()) return refs.handArea;
     return refs.seatsLayer.querySelector(`[data-player-id="${CSS.escape(playerId)}"]`);
+  }
+
+  function showActionPopup(text, tone = "play") {
+    if (!refs.actionPopup || !text) return;
+    if (popupTimer !== null) {
+      clearTimeout(popupTimer);
+      popupTimer = null;
+    }
+    refs.actionPopup.textContent = text;
+    refs.actionPopup.className = `bluff-action-popup bluff-action-popup--${tone}`;
+    refs.actionPopup.hidden = false;
+    // Restart animation cleanly
+    void refs.actionPopup.offsetWidth;
+    refs.actionPopup.classList.add("is-visible");
+    popupTimer = setTimeout(() => {
+      if (refs.actionPopup) {
+        refs.actionPopup.classList.remove("is-visible");
+        refs.actionPopup.classList.add("is-hiding");
+      }
+      popupTimer = setTimeout(() => {
+        if (refs.actionPopup) refs.actionPopup.hidden = true;
+        popupTimer = null;
+      }, 280);
+    }, 2400);
   }
 
   function animateCards(fromEl, toEl, count) {
@@ -414,21 +447,25 @@ function createBluffUI() {
     if (view.pileCount === 0) {
       stack.append(el("div", "bluff-pile-empty", "Empty"));
     } else {
-      const layers = Math.min(view.pileCount, 8);
+      const layers = Math.min(view.pileCount, 12);
       for (let i = 0; i < layers; i += 1) {
         const card = el("div", "bluff-pile-card");
-        const offset = (i - (layers - 1) / 2) * 1.4;
-        const rot = ((i % 5) - 2) * 3.5;
-        card.style.transform = `translate(${offset.toFixed(1)}px, ${(-i * 1.2).toFixed(1)}px) rotate(${rot.toFixed(1)}deg)`;
+        // Imperfect randomized throw: ±30 deg rotation & slight X/Y scatter
+        const rx = (hashSeed(i * 3 + 1) * 2 - 1) * 12;
+        const ry = (hashSeed(i * 3 + 2) * 2 - 1) * 8 - i * 0.8;
+        const rot = (hashSeed(i * 3 + 3) * 2 - 1) * 30;
+        card.style.transform = `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px) rotate(${rot.toFixed(1)}deg)`;
+        card.style.zIndex = String(i + 1);
         stack.append(card);
       }
     }
     refs.pileBadge.textContent = `${view.pileCount} card${view.pileCount === 1 ? "" : "s"}`;
 
-    // Face-down set-aside stack
+    // 3D stacked set-aside deck (NO text label)
     if (view.discardCount > 0) {
       refs.discardZone.hidden = false;
-      refs.discardBadge.textContent = `${view.discardCount} aside`;
+      const thickness = Math.min(22, Math.max(4, Math.round(view.discardCount * 0.9)));
+      refs.discardDeck.style.setProperty("--deck-depth", `${thickness}px`);
     } else {
       refs.discardZone.hidden = true;
     }
@@ -444,7 +481,7 @@ function createBluffUI() {
         refs.revealCards.append(wrap);
       }
       refs.revealBanner.textContent = rv.wasBluff ? "Bluff!" : "Truth!";
-      refs.revealBanner.className = `bluff-reveal-banner ${rv.wasBluff ? "bluff-reveal-banner--bluff" : "bluff-reveal-banner--truth"}`;
+      refs.revealBanner.className = `bluff-reveal-banner bluff-bounce-settle ${rv.wasBluff ? "bluff-reveal-banner--bluff" : "bluff-reveal-banner--truth"}`;
       refs.revealDetail.textContent = `${rv.callerNickname} called ${rv.playedByNickname}'s ${rankLabel(rv.claimedRankIndex, rv.cards.length)} — ${rv.loserNickname} takes ${rv.pileCount} card${rv.pileCount === 1 ? "" : "s"}.`;
     } else {
       refs.revealOverlay.hidden = true;
@@ -701,12 +738,41 @@ function createBluffUI() {
     if (action.seq <= lastAnimatedSeq) return;
     lastAnimatedSeq = action.seq;
 
+    const youId = api.getYouId();
+    const actor = view.players.find((p) => p.id === action.playerId);
+    const actorName = actor ? actor.nickname : (action.nickname || "Player");
+
     if (action.type === "play" || action.type === "auto_play") {
       const fromEl = getSeatElement(action.playerId);
       animateCards(fromEl, refs.pileStack, action.count || 1);
+      bluffSound.playCard();
+      const count = action.count || 1;
+      const autoTag = action.type === "auto_play" ? " (auto)" : "";
+      showActionPopup(
+        `${actorName} played ${count} card${count === 1 ? "" : "s"} as ${rankLabel(action.rankIndex, count)}${autoTag}`,
+        "play",
+      );
+    } else if (action.type === "pass") {
+      showActionPopup(`${actorName} skipped`, "skip");
+    } else if (action.type === "set_aside") {
+      bluffSound.playSetAside();
+      animateCards(refs.pileStack, refs.discardZone, Math.min(action.count || 1, 6));
+      showActionPopup(`Set aside • Fresh turn for ${actorName}`, "aside");
+    } else if (action.type === "bluff_called") {
+      const rv = view.reveal;
+      if (rv) {
+        const iLost = youId === rv.loserId;
+        const iWonCall = (youId === rv.callerId && rv.wasBluff) || (youId === rv.playedById && !rv.wasBluff);
+        if (iLost) bluffSound.playSad();
+        else if (iWonCall) bluffSound.playHappy();
+        else bluffSound.playRevealNeutral();
+      } else {
+        bluffSound.playRevealNeutral();
+      }
     } else if (action.type === "pickup") {
       const toEl = getSeatElement(action.playerId);
       animateCards(refs.pileStack, toEl, action.count || 1);
+      bluffSound.playSetAside();
     }
   }
 
@@ -739,7 +805,14 @@ function createBluffUI() {
       refs.pileChip = el("span", "bluff-chip", "Pile: 0");
       chips.append(refs.rankChip, refs.turnChip, refs.timerChip, refs.pileChip);
       refs.lastClaim = el("span", "bluff-last-claim", "");
-      infoBar.append(chips, refs.lastClaim);
+      refs.muteBtn = el("button", "bluff-mute-btn", bluffSound.isMuted() ? "Muted" : "Sound");
+      refs.muteBtn.type = "button";
+      refs.muteBtn.addEventListener("click", () => {
+        const isMuted = bluffSound.toggleMute();
+        refs.muteBtn.textContent = isMuted ? "Muted" : "Sound";
+        if (!isMuted) bluffSound.playCard();
+      });
+      infoBar.append(chips, refs.lastClaim, refs.muteBtn);
 
       const stage = el("div", "bluff-stage");
       const tableWrap = el("div", "bluff-table-wrap");
@@ -754,9 +827,10 @@ function createBluffUI() {
 
       refs.discardZone = el("div", "bluff-discard-zone");
       refs.discardZone.hidden = true;
-      refs.discardZone.append(el("div", "bluff-pile-card bluff-pile-card--aside"));
-      refs.discardBadge = el("span", "bluff-pile-badge", "0 aside");
-      refs.discardZone.append(refs.discardBadge);
+      refs.discardZone.setAttribute("aria-label", "Set aside deck");
+      refs.discardDeck = el("div", "bluff-deck-3d");
+      refs.discardDeck.append(el("div", "bluff-deck-3d-top"));
+      refs.discardZone.append(refs.discardDeck);
 
       centerPiles.append(pileZone, refs.discardZone);
 
@@ -782,7 +856,10 @@ function createBluffUI() {
       refs.handFan = el("div", "bluff-hand-fan");
       refs.handArea.append(handLabel, refs.handFan);
 
-      stage.append(tableWrap, refs.actionsBar, refs.handArea);
+      refs.actionPopup = el("div", "bluff-action-popup");
+      refs.actionPopup.hidden = true;
+      refs.actionPopup.setAttribute("role", "status");
+      stage.append(tableWrap, refs.actionPopup, refs.actionsBar, refs.handArea);
 
       refs.finishOverlay = el("div", "bluff-finish-overlay");
       refs.finishOverlay.hidden = true;
@@ -808,6 +885,7 @@ function createBluffUI() {
       document.body.append(fxLayer);
 
       root.append(infoBar, stage, refs.finishOverlay);
+      root.addEventListener("pointerdown", () => bluffSound.unlock(), { passive: true });
       container.replaceChildren(root);
 
       const initial = api.getView();
@@ -822,6 +900,10 @@ function createBluffUI() {
 
     unmount() {
       closeRankModal();
+      if (popupTimer !== null) {
+        clearTimeout(popupTimer);
+        popupTimer = null;
+      }
       if (timerInterval !== null) {
         clearInterval(timerInterval);
         timerInterval = null;
