@@ -150,11 +150,15 @@ function createDrawUI() {
     }
   }
 
+  function round3(n) {
+    return Math.round(n * 1000) / 1000;
+  }
+
   function getNormPoint(e) {
     const rect = refs.canvas.getBoundingClientRect();
     return {
-      x: Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1),
-      y: Math.min(Math.max((e.clientY - rect.top) / rect.height, 0), 1),
+      x: round3(Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1)),
+      y: round3(Math.min(Math.max((e.clientY - rect.top) / rect.height, 0), 1)),
     };
   }
 
@@ -367,10 +371,11 @@ function createDrawUI() {
       refs.canvas.addEventListener("pointermove", (e) => {
         if (!isDrawing) return;
         const pt = getNormPoint(e);
+        const prev = activePoints[activePoints.length - 1];
+        if (prev && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.004) return;
         activePoints.push(pt);
         // Local immediate preview
         const ctx = refs.canvas.getContext("2d");
-        const prev = activePoints[activePoints.length - 2];
         ctx.strokeStyle = currentTool === "eraser" ? "#ffffff" : currentColor;
         ctx.lineWidth = currentSize;
         ctx.lineCap = "round";
@@ -379,6 +384,17 @@ function createDrawUI() {
         ctx.moveTo(prev.x * refs.canvas.width, prev.y * refs.canvas.height);
         ctx.lineTo(pt.x * refs.canvas.width, pt.y * refs.canvas.height);
         ctx.stroke();
+        // Flush long drags as compact connected segments so WS frames stay tiny
+        if (activePoints.length >= 80) {
+          api.sendEvent(DRAW_EVENTS.STROKE, {
+            stroke: {
+              color: currentTool === "eraser" ? "#ffffff" : currentColor,
+              size: currentSize,
+              points: activePoints,
+            },
+          });
+          activePoints = [pt];
+        }
       });
       const finishStroke = () => {
         if (!isDrawing) return;

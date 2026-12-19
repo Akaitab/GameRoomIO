@@ -156,7 +156,7 @@ function advanceDrawerOrFinish(state, at, random) {
 export function createInitialState(context = {}) {
   const inputPlayers = Array.isArray(context.players) ? context.players : [];
   if (inputPlayers.length < DRAW_CONFIG.MIN_PLAYERS || inputPlayers.length > DRAW_CONFIG.MAX_PLAYERS) {
-    throw new Error(`Draw & Guess requires ${DRAW_CONFIG.MIN_PLAYERS} to ${DRAW_CONFIG.MAX_PLAYERS} players.`);
+    throw new Error(`Pictorial requires ${DRAW_CONFIG.MIN_PLAYERS} to ${DRAW_CONFIG.MAX_PLAYERS} players.`);
   }
   const now = typeof context.now === "number" ? context.now : Date.now();
   const random = typeof context.random === "function" ? context.random : Math.random;
@@ -227,8 +227,8 @@ export function reduce(currentState, event, context = {}) {
       color: typeof stroke.color === "string" ? stroke.color.slice(0, 16) : "#000000",
       size: Math.min(Math.max(Number(stroke.size) || 4, 1), 40),
       points: stroke.points.slice(0, 120).map((pt) => ({
-        x: Math.min(Math.max(Number(pt.x) || 0, 0), 1),
-        y: Math.min(Math.max(Number(pt.y) || 0, 0), 1),
+        x: Math.round(Math.min(Math.max(Number(pt.x) || 0, 0), 1) * 1000) / 1000,
+        y: Math.round(Math.min(Math.max(Number(pt.y) || 0, 0), 1) * 1000) / 1000,
       })),
     });
     state.canvasSeq += 1;

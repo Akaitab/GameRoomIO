@@ -13,7 +13,7 @@ import { drawUI } from "./ui.js";
 
 export const drawGame = Object.freeze({
   id: "draw",
-  title: "Draw & Guess",
+  title: "Pictorial",
   minPlayers: DRAW_CONFIG.MIN_PLAYERS,
   maxPlayers: DRAW_CONFIG.MAX_PLAYERS,
   events: Object.freeze([
