@@ -108,19 +108,19 @@ const SKELD_CORRIDORS = [
 
 // 13 Sabotage Doors aligned to skeld.png doorways
 const SKELD_DOORS = [
-  { id: "door_cafe_w", room: "cafeteria", ...sRect(738, 176, 14, 56) },
-  { id: "door_cafe_e", room: "cafeteria", ...sRect(1146, 174, 14, 58) },
-  { id: "door_cafe_s", room: "cafeteria", ...sRect(924, 392, 50, 14) },
-  { id: "door_medbay", room: "medbay", ...sRect(634, 272, 62, 14) },
-  { id: "door_upper_e", room: "upper_engine", ...sRect(436, 176, 14, 56) },
-  { id: "door_upper_s", room: "upper_engine", ...sRect(338, 280, 60, 14) },
-  { id: "door_lower_n", room: "lower_engine", ...sRect(338, 558, 60, 14) },
-  { id: "door_lower_e", room: "lower_engine", ...sRect(436, 650, 14, 48) },
-  { id: "door_security", room: "security", ...sRect(458, 392, 14, 58) },
-  { id: "door_electrical", room: "electrical", ...sRect(644, 698, 52, 14) },
-  { id: "door_storage_w", room: "storage", ...sRect(784, 724, 14, 48) },
-  { id: "door_storage_n", room: "storage", ...sRect(924, 532, 50, 14) },
-  { id: "door_storage_e", room: "storage", ...sRect(992, 668, 14, 52) },
+  { id: "door_cafe_w", room: "cafeteria", ...sRect(750, 161, 12, 64) },
+  { id: "door_cafe_e", room: "cafeteria", ...sRect(1133, 167, 12, 60) },
+  { id: "door_cafe_s", room: "cafeteria", ...sRect(920, 386, 50, 12) },
+  { id: "door_medbay", room: "medbay", ...sRect(624, 250, 50, 12) },
+  { id: "door_upper_e", room: "upper_engine", ...sRect(442, 162, 12, 60) },
+  { id: "door_upper_s", room: "upper_engine", ...sRect(352, 286, 48, 12) },
+  { id: "door_lower_n", room: "lower_engine", ...sRect(352, 545, 52, 12) },
+  { id: "door_lower_e", room: "lower_engine", ...sRect(442, 607, 12, 58) },
+  { id: "door_security", room: "security", ...sRect(460, 390, 12, 60) },
+  { id: "door_electrical", room: "electrical", ...sRect(614, 700, 44, 12) },
+  { id: "door_storage_w", room: "storage", ...sRect(789, 704, 12, 60) },
+  { id: "door_storage_n", room: "storage", ...sRect(918, 532, 52, 12) },
+  { id: "door_storage_e", room: "storage", ...sRect(991, 626, 12, 61) },
 ];
 
 // 14 vents in the exact 6-loop Skeld network

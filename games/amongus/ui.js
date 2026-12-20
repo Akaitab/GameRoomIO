@@ -245,7 +245,18 @@ export const amongUsUI = {
     const appearBtn = mkBtn("APPEAR", "au-btn-accent au-hidden", () => this._send("ability_vanish", { mode: "appear" }));
     const sabBtn = mkBtn("SABOTAGE", "au-btn-warn au-hidden", () => this._toggleModal("sab_pick"));
     const ventBtn = mkBtn("VENT", "au-hidden", () => this._onVent());
-    const killBtn = mkBtn("KILL", "au-btn-danger au-hidden", () => this._onKill());
+    const killBtn = el("button", "au-icon-act au-kill-act au-hidden");
+    killBtn.type = "button";
+    killBtn.addEventListener("click", () => this._onKill());
+    killBtn.appendChild(svgIcon([
+      { d: "M32 10 C18 10 12 20 12 31 C12 39 17 44 21 46 L21 53 L43 53 L43 46 C47 44 52 39 52 31 C52 20 46 10 32 10 Z", fill: "#ef4444", stroke: "#090d14", "stroke-width": "4", "stroke-linejoin": "round" },
+      { tag: "circle", cx: "24", cy: "31", r: "5.2", fill: "#090d14" },
+      { tag: "circle", cx: "40", cy: "31", r: "5.2", fill: "#090d14" },
+      { d: "M29 41 L32 36 L35 41 Z", fill: "#090d14" },
+      { d: "M27 47 V53 M32 47 V53 M37 47 V53", stroke: "#090d14", "stroke-width": "3" },
+    ]));
+    const killLabel = el("span", "au-icon-act-label", "KILL");
+    killBtn.appendChild(killLabel);
     const reportBtn = el("button", "au-icon-act au-report-act au-hidden");
     reportBtn.type = "button";
     reportBtn.addEventListener("click", () => this._onReport());
@@ -674,7 +685,8 @@ export const amongUsUI = {
       );
       const kcd = Math.ceil((you.killCdMs || 0) / 1000);
       this._refs.killBtn.disabled = kcd > 0 || !hasTarget || Boolean(you.ventId) || isPhantomVanished;
-      this._refs.killBtn.textContent = kcd > 0 ? `KILL (${kcd}s)` : "KILL";
+      const _kl = this._refs.killBtn.querySelector(".au-icon-act-label");
+      if (_kl) _kl.textContent = kcd > 0 ? `KILL (${kcd}s)` : "KILL";
 
       // Report check
       const hasBody = (state.bodies || []).some((b) => Math.hypot(b.x - selfPos.x, b.y - selfPos.y) <= 115);
@@ -1367,11 +1379,26 @@ export const amongUsUI = {
     const canVote = state.phase === "meeting_vote" && you && you.alive && !m.votedIds.includes(you.id);
     const grid = el("div", "au-meeting-grid");
     for (const p of state.players) {
-      const card = el("div", `au-vote-card${!p.alive ? " is-dead" : ""}`);
-      card.appendChild(el("strong", "", `${p.name}${p.isBot ? " [BOT]" : ""}${!p.alive ? " (Dead)" : ""}`));
-      if (m.votedIds.includes(p.id)) card.appendChild(el("span", "au-pill", "I Voted"));
+      const card = el("div", `au-vote-card au-vote-row${!p.alive ? " is-dead" : ""}`);
+      const avCv = el("canvas", "au-vote-avatar");
+      avCv.width = 46;
+      avCv.height = 50;
+      const avCtx = avCv.getContext("2d");
+      drawCrewmate(avCtx, 23, 27, {
+        scale: 0.92,
+        color: p.color,
+        hat: p.hat,
+        outfit: p.outfit,
+        facing: 1,
+        isGhost: !p.alive,
+        animT: 0,
+      });
+      const info = el("div", "au-vote-info");
+      info.appendChild(el("strong", "au-vote-name", `${p.name || p.id}${p.isBot ? " [BOT]" : ""}${!p.alive ? " (Dead)" : ""}`));
+      if (m.votedIds.includes(p.id)) info.appendChild(el("span", "au-pill au-voted-pill", "I Voted"));
+      card.append(avCv, info);
       if (canVote && p.alive) {
-        const vb = el("button", "au-btn au-btn-primary", "Vote");
+        const vb = el("button", "au-btn au-btn-primary au-vote-side-btn", "Vote");
         vb.type = "button";
         vb.addEventListener("click", () => this._send("vote", { targetId: p.id }));
         card.appendChild(vb);

@@ -655,3 +655,48 @@ body.au-active .au-root {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* Skull Kill icon button */
+.au-kill-act:not(:disabled) {
+  border-color: #fca5a5;
+  background: rgba(127, 29, 29, 0.72);
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.65);
+}
+
+/* Meeting room avatar + name + side Vote row */
+.au-vote-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  text-align: left;
+}
+.au-vote-avatar {
+  width: 42px;
+  height: 46px;
+  flex-shrink: 0;
+}
+.au-vote-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.au-vote-name {
+  font-size: 13px;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.au-voted-pill {
+  align-self: flex-start;
+  font-size: 10px;
+  padding: 2px 6px;
+}
+.au-vote-side-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+}

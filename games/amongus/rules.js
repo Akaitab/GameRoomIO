@@ -439,7 +439,7 @@ export function createInitialState(input, maybeOptions = {}, maybeContext = {}) 
     takenColors.add(color);
     return {
       id: p.id,
-      name: p.name,
+      name: p.name || p.nickname || p.displayName || `Player ${idx + 1}`,
       connected: p.connected !== false,
       isBot: false,
       x: spawn.x,
@@ -1635,10 +1635,10 @@ export function getPublicState(state, viewerId) {
   const segs = state.phase === "playing" ? getActiveWallSegments(map, closedDoors) : [];
   const visionRadius = getVisionRadiusPx(viewer, state.settings, state.sabotage);
 
-  const canSeePoint = (x, y) => {
+  const canSeePoint = (x, y, pad = 0) => {
     if (state.phase !== "playing" || !viewer || !viewerAlive) return true;
     const dist = Math.hypot(x - viewer.x, y - viewer.y);
-    if (dist > visionRadius) return false;
+    if (dist > visionRadius + pad) return false;
     return hasLineOfSight(viewer.x, viewer.y, x, y, segs);
   };
 
@@ -1676,7 +1676,7 @@ export function getPublicState(state, viewerId) {
       if (isGhost && viewerAlive) visible = false;
       else if (isInvisible && !viewerIsImpostor && viewerAlive) visible = false;
       else if (p.ventId && viewerAlive) visible = false;
-      else if (!canSeePoint(p.x, p.y) && !canSeeViaCams(p.x, p.y)) visible = false;
+      else if (!canSeePoint(p.x, p.y, 34) && !canSeeViaCams(p.x, p.y)) visible = false;
     }
 
     // Shapeshift disguise

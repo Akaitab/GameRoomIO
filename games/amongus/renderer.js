@@ -600,22 +600,23 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
     // Rich room interiors & props fallback
     drawSkeldProps(ctx, map, animT);
 
-  // Crisp "EMERGENCY" text on the center Cafeteria emergency table
+  }
+
+  // Crisp "EMERGENCY" text on the center Cafeteria emergency table (always visible over skeld.png!)
   if (map.id === "skeld") {
     const emSt = (map.stations || []).find((s) => s.type === "emergency");
     if (emSt) {
       ctx.save();
-      ctx.font = "900 13px system-ui, -apple-system, sans-serif";
+      ctx.font = "900 15px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = "rgba(10, 14, 22, 0.92)";
-      ctx.strokeText("EMERGENCY", emSt.x, emSt.y + 42);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(10, 14, 22, 0.95)";
+      ctx.strokeText("EMERGENCY", emSt.x, emSt.y + 38);
       ctx.fillStyle = "#f8fafc";
-      ctx.fillText("EMERGENCY", emSt.x, emSt.y + 42);
+      ctx.fillText("EMERGENCY", emSt.x, emSt.y + 38);
       ctx.restore();
     }
-  }
   }
 
   // Closed Sabotage Doors
@@ -656,9 +657,21 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
       roundRectPath(ctx, cam.x - 10, cam.y - 6, 20, 12, 3);
       ctx.fill();
     }
-    const blink = state.camsActive && Math.floor(animT * 3) % 2 === 0;
-    if (blink || !bgImg) {
-      ctx.fillStyle = blink ? "#ef4444" : "#475569";
+    const pulseOn = state.camsActive ? (0.5 + 0.5 * Math.sin(animT * 2.4)) : 0;
+    if (state.camsActive && pulseOn > 0.25) {
+      const glow = ctx.createRadialGradient(cam.x + 6, cam.y, 1, cam.x + 6, cam.y, 14);
+      glow.addColorStop(0, `rgba(239, 68, 68, ${0.9 * pulseOn})`);
+      glow.addColorStop(1, "rgba(239, 68, 68, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cam.x + 6, cam.y, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 70, 70, ${0.4 + 0.6 * pulseOn})`;
+      ctx.beginPath();
+      ctx.arc(cam.x + 6, cam.y, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (!bgImg) {
+      ctx.fillStyle = "#475569";
       ctx.beginPath();
       ctx.arc(cam.x + 6, cam.y, 3.8, 0, Math.PI * 2);
       ctx.fill();
@@ -666,18 +679,20 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
     ctx.restore();
   }
 
-  // Task Stations (hidden on Skeld so the real artwork stays clean; shown only in fallback mode)
-  if (!bgImg) {
+  // Task Stations: pulsing yellow circle shown ONLY for the viewer's own remaining tasks (never for Impostors)
+  const viewerIsImp = Boolean(you && you.role && ["impostor", "shapeshifter", "phantom", "viper"].includes(you.role));
+  if (!isLobby && !viewerIsImp) {
     for (const t of map.tasks || []) {
       const isMine = myTaskIds.has(t.id);
+      if (!isMine && bgImg) continue;
       const isNear = opts.highlightId === t.id;
       ctx.save();
       const pulse = isMine ? 0.65 + 0.35 * Math.sin(animT * 5) : 0.35;
-      ctx.fillStyle = isMine ? `rgba(250, 204, 21, ${pulse * 0.45})` : "rgba(148, 163, 184, 0.22)";
+      ctx.fillStyle = isMine ? `rgba(250, 204, 21, ${pulse * 0.34})` : "rgba(148, 163, 184, 0.22)";
       ctx.strokeStyle = isNear ? "#ffffff" : isMine ? "#facc15" : "#64748b";
       ctx.lineWidth = isMine || isNear ? 3 : 1.5;
       ctx.beginPath();
-      ctx.arc(t.x, t.y, isMine ? 16 : 11, 0, Math.PI * 2);
+      ctx.arc(t.x, t.y, isMine ? (isNear ? 20 : 17) : 11, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();

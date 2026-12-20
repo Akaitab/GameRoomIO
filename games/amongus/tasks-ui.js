@@ -472,30 +472,49 @@ function buildDataTransfer(body, isDown, isClosed, done) {
 
 // 7. COMMS SABOTAGE (live sine wave oscilloscope)
 function buildCommsWave(body, isClosed, done) {
-  body.appendChild(el("p", "au-task-hint", "Tune the dial until the yellow wave matches green!"));
+  body.appendChild(el("p", "au-task-hint", "Tune the dial until yellow matches green and HOLD steady for 2s!"));
   const cv = document.createElement("canvas");
-  cv.width = 340; cv.height = 110; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  cv.width = 340; cv.height = 126; cv.style.width = "100%"; cv.style.borderRadius = "10px";
   const ctx = cv.getContext("2d");
   const slider = document.createElement("input");
   slider.type = "range"; slider.min = "1"; slider.max = "100"; slider.value = "18"; slider.className = "au-range";
   const targetFreq = 64;
+  let holdStart = 0;
 
   const loop = () => {
     if (isClosed()) return;
     const f = Number(slider.value);
-    const t = performance.now() * 0.004;
+    const nowMs = performance.now();
+    const t = nowMs * 0.004;
     ctx.fillStyle = "#040d0c"; ctx.fillRect(0, 0, cv.width, cv.height);
     const drawWave = (freq, color) => {
       ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath();
       for (let x = 0; x < cv.width; x += 4) {
-        const y = 55 + Math.sin(x * (0.02 + freq * 0.0012) + t) * 32;
+        const y = 48 + Math.sin(x * (0.02 + freq * 0.0012) + t) * 28;
         if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.stroke();
     };
+    const aligned = Math.abs(f - targetFreq) <= 2;
     drawWave(targetFreq, "#22c55e");
-    drawWave(f, "#facc15");
-    if (Math.abs(f - targetFreq) <= 5) { done(); return; }
+    drawWave(f, aligned ? "#86efac" : "#facc15");
+
+    let holdPct = 0;
+    if (aligned) {
+      if (!holdStart) holdStart = nowMs;
+      holdPct = Math.min(1, (nowMs - holdStart) / 2000);
+    } else {
+      holdStart = 0;
+    }
+
+    // Hold stability bar
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(20, 96, 300, 18);
+    ctx.fillStyle = aligned ? "#22c55e" : "#475569";
+    ctx.fillRect(20, 96, 300 * holdPct, 18);
+    ctx.fillStyle = "#f8fafc"; ctx.font = "700 11px monospace"; ctx.textAlign = "center";
+    ctx.fillText(aligned ? `LOCKING... ${Math.round(holdPct * 100)}%` : "ALIGN WAVE & HOLD 2s", 170, 109);
+
+    if (holdPct >= 1) { done(); return; }
     window.requestAnimationFrame(loop);
   };
   window.requestAnimationFrame(loop);
