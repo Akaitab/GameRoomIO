@@ -1,8 +1,20 @@
-// HTML5 Canvas renderer for Among Us (zero external images, everything drawn in code).
+// HTML5 Canvas renderer for Among Us (uses local Skeld map artwork + procedural sprites/effects).
 // Draws Dropship Lobby, The Skeld (14 rooms), doors, vents, cameras, bodies, raycasted vision mask,
 // procedural bean crewmates, ghosts, shields, arrows, and minimap.
 
 import { getColorById } from "./config.js";
+
+const _mapImages = new Map();
+function getMapImage(url) {
+  if (!url || typeof Image === "undefined") return null;
+  let img = _mapImages.get(url);
+  if (!img) {
+    img = new Image();
+    img.src = url;
+    _mapImages.set(url, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
 
 function roundRectPath(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -474,40 +486,46 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
   ctx.save();
   ctx.translate(Math.round(cw / 2 - camera.x), Math.round(ch / 2 - camera.y));
 
-  // Corridors
-  for (const c of map.corridors || []) {
-    ctx.fillStyle = c.color || "#334155";
-    ctx.fillRect(c.x, c.y, c.w, c.h);
-  }
-
-  // Rooms + labels
-  for (const room of map.rooms) {
-    ctx.fillStyle = room.color;
-    roundRectPath(ctx, room.x, room.y, room.w, room.h, 12);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(15, 23, 42, 0.25)";
-    ctx.lineWidth = 2;
-    for (let gx = room.x + 80; gx < room.x + room.w; gx += 80) {
-      ctx.beginPath(); ctx.moveTo(gx, room.y); ctx.lineTo(gx, room.y + room.h); ctx.stroke();
+  const bgImg = map.backgroundImage ? getMapImage(map.backgroundImage) : null;
+  if (bgImg) {
+    // 1:1 Skeld map artwork
+    ctx.drawImage(bgImg, 0, 0, map.width, map.height);
+  } else {
+    // Corridors
+    for (const c of map.corridors || []) {
+      ctx.fillStyle = c.color || "#334155";
+      ctx.fillRect(c.x, c.y, c.w, c.h);
     }
-    ctx.font = "800 18px system-ui, -apple-system, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "rgba(248, 250, 252, 0.22)";
-    ctx.fillText(room.name.toUpperCase(), room.x + room.w / 2, room.y + room.h / 2);
-  }
 
-  // Walls
-  for (const w of map.walls) {
-    ctx.fillStyle = map.wallColor;
-    ctx.fillRect(w.x, w.y, w.w, w.h);
-    ctx.strokeStyle = "#1e293b";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(w.x, w.y, w.w, w.h);
-  }
+    // Rooms + labels
+    for (const room of map.rooms) {
+      ctx.fillStyle = room.color;
+      roundRectPath(ctx, room.x, room.y, room.w, room.h, 12);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.25)";
+      ctx.lineWidth = 2;
+      for (let gx = room.x + 80; gx < room.x + room.w; gx += 80) {
+        ctx.beginPath(); ctx.moveTo(gx, room.y); ctx.lineTo(gx, room.y + room.h); ctx.stroke();
+      }
+      ctx.font = "800 18px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(248, 250, 252, 0.22)";
+      ctx.fillText(room.name.toUpperCase(), room.x + room.w / 2, room.y + room.h / 2);
+    }
 
-  // Rich room interiors & props
-  drawSkeldProps(ctx, map, animT);
+    // Walls
+    for (const w of map.walls) {
+      ctx.fillStyle = map.wallColor;
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+
+    // Rich room interiors & props fallback
+    drawSkeldProps(ctx, map, animT);
+  }
 
   // Closed Sabotage Doors
   for (const d of map.doors || []) {
@@ -706,15 +724,22 @@ export function drawMinimap(canvas, map, state, selfPos) {
   ctx.fillStyle = "rgba(10, 16, 28, 0.92)";
   ctx.fillRect(0, 0, w, h);
 
-  // Corridors
-  ctx.fillStyle = "#475569";
-  for (const c of map.corridors || []) {
-    ctx.fillRect(c.x * sx, c.y * sy, c.w * sx, c.h * sy);
-  }
-  // Rooms
-  for (const r of map.rooms) {
-    ctx.fillStyle = "#64748b";
-    ctx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
+  const bgImg = map.backgroundImage ? getMapImage(map.backgroundImage) : null;
+  if (bgImg) {
+    ctx.globalAlpha = 0.88;
+    ctx.drawImage(bgImg, 0, 0, w, h);
+    ctx.globalAlpha = 1;
+  } else {
+    // Corridors
+    ctx.fillStyle = "#475569";
+    for (const c of map.corridors || []) {
+      ctx.fillRect(c.x * sx, c.y * sy, c.w * sx, c.h * sy);
+    }
+    // Rooms
+    for (const r of map.rooms) {
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
+    }
   }
 
   // Yellow task dots (hidden during Comms for Crewmates)
