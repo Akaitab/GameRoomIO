@@ -16,6 +16,17 @@ function getMapImage(url) {
   return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
+let _lightCanvas = null;
+function getLightCanvas(w, h) {
+  if (typeof document === "undefined") return null;
+  if (!_lightCanvas) _lightCanvas = document.createElement("canvas");
+  if (_lightCanvas.width !== w || _lightCanvas.height !== h) {
+    _lightCanvas.width = w;
+    _lightCanvas.height = h;
+  }
+  return _lightCanvas;
+}
+
 function roundRectPath(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -281,7 +292,7 @@ function drawHat(ctx, hat, color) {
 
 // Fast radial raycast visibility polygon against wall segments (72 rays = smooth & cheap on phones)
 function computeVisibilityPolygon(ox, oy, radius, segments) {
-  const numRays = 72;
+  const numRays = 96;
   const pts = [];
   const minX = ox - radius;
   const maxX = ox + radius;
@@ -667,23 +678,45 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
 
   ctx.restore();
 
-  // 2D Raycasting Vision Mask (active match, living players only!)
+  // 2D Raycasting Vision Mask — soft, gently darkened & smoothly feathered (no harsh black circle!)
   if (!isLobby && state.phase === "playing" && you && you.alive && opts.activeSegments) {
-    const r = Math.min(state.visionRadius || 220, Math.hypot(cw, ch));
+    const lightsOut = state.sabotage && state.sabotage.type === "lights" && !you.isImpostorTeam;
+    const baseR = state.visionRadius || 260;
+    const r = Math.min(baseR * 1.15, Math.hypot(cw, ch));
     const poly = computeVisibilityPolygon(camera.x, camera.y, r, opts.activeSegments);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, cw, ch);
-    if (poly.length > 2) {
-      ctx.moveTo(cw / 2 + (poly[0].x - camera.x), ch / 2 + (poly[0].y - camera.y));
-      for (let i = 1; i < poly.length; i++) {
-        ctx.lineTo(cw / 2 + (poly[i].x - camera.x), ch / 2 + (poly[i].y - camera.y));
+    const lc = getLightCanvas(cw, ch);
+    const cx = cw / 2 + (you.x - camera.x);
+    const cy = ch / 2 + (you.y - camera.y);
+
+    if (lc) {
+      const lctx = lc.getContext("2d");
+      lctx.clearRect(0, 0, cw, ch);
+      lctx.globalCompositeOperation = "source-over";
+      lctx.fillStyle = lightsOut ? "rgba(4, 7, 14, 0.82)" : "rgba(8, 12, 22, 0.50)";
+      lctx.fillRect(0, 0, cw, ch);
+
+      if (poly.length > 2) {
+        lctx.save();
+        lctx.beginPath();
+        lctx.moveTo(cw / 2 + (poly[0].x - camera.x), ch / 2 + (poly[0].y - camera.y));
+        for (let i = 1; i < poly.length; i++) {
+          lctx.lineTo(cw / 2 + (poly[i].x - camera.x), ch / 2 + (poly[i].y - camera.y));
+        }
+        lctx.closePath();
+        lctx.clip();
+
+        lctx.globalCompositeOperation = "destination-out";
+        const grad = lctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+        grad.addColorStop(0, "rgba(0, 0, 0, 1)");
+        grad.addColorStop(0.55, "rgba(0, 0, 0, 0.96)");
+        grad.addColorStop(0.78, "rgba(0, 0, 0, 0.52)");
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        lctx.fillStyle = grad;
+        lctx.fillRect(0, 0, cw, ch);
+        lctx.restore();
       }
-      ctx.closePath();
+      ctx.drawImage(lc, 0, 0);
     }
-    ctx.fillStyle = "rgba(3, 6, 14, 0.88)";
-    ctx.fill("evenodd");
-    ctx.restore();
   }
 
   // Directional arrows around viewer for Noisemaker alerts & Tracker ping
