@@ -1,7 +1,7 @@
 // Service worker: caches the complete app shell so the page opens without internet.
 // Bump CACHE_VERSION whenever a cached file changes.
 
-const CACHE_VERSION = "game-room-v32";
+const CACHE_VERSION = "game-room-v33";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -53,13 +53,14 @@ const APP_SHELL = [
   "./games/cambio/assets/cambio-logo.jpg",
   "./games/amongus/index.js",
   "./games/amongus/config.js",
+  "./games/amongus/skeld-walls.js",
   "./games/amongus/skeld-map.js",
   "./games/amongus/rules.js",
   "./games/amongus/renderer.js",
   "./games/amongus/tasks-ui.js",
   "./games/amongus/ui.js",
   "./games/amongus/amongus.css",
-  "./games/amongus/assets/skeld-map.jpg",
+  "./games/amongus/assets/skeld.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/maskable-512.png",
