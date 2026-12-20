@@ -92,6 +92,29 @@ export function resolveCircleRect(x, y, r, rect) {
   return { x, y: rect.y + rect.h + r, collided: true };
 }
 
+
+export function resolveCircleSegment(x, y, r, seg) {
+  const sx = seg.x2 - seg.x1;
+  const sy = seg.y2 - seg.y1;
+  const lenSq = sx * sx + sy * sy;
+  if (lenSq < 0.0001) return { x, y, collided: false };
+  const t = Math.max(0, Math.min(1, ((x - seg.x1) * sx + (y - seg.y1) * sy) / lenSq));
+  const closestX = seg.x1 + t * sx;
+  const closestY = seg.y1 + t * sy;
+  const dx = x - closestX;
+  const dy = y - closestY;
+  const distSq = dx * dx + dy * dy;
+  if (distSq >= r * r) return { x, y, collided: false };
+  if (distSq > 0.0001) {
+    const dist = Math.sqrt(distSq);
+    const push = r - dist;
+    return { x: x + (dx / dist) * push, y: y + (dy / dist) * push, collided: true };
+  }
+  // Exactly on segment: push along normal
+  const len = Math.sqrt(lenSq);
+  return { x: x + (-sy / len) * r, y: y + (sx / len) * r, collided: true };
+}
+
 export function getClosedDoorRects(map, doorTimers = {}, now = 0) {
   if (!map || !Array.isArray(map.doors)) return [];
   return map.doors.filter((d) => (doorTimers[d.id] || 0) > now);
@@ -113,6 +136,7 @@ export function stepPosition(x, y, dx, dy, speedPx, dtSec, map, noclip = false, 
   let nx = x;
   let ny = y;
   const blockers = noclip ? [] : [...(map.walls || []), ...closedDoors];
+  const segBlockers = noclip ? [] : (map.collisionSegments || []);
 
   for (let s = 0; s < steps; s++) {
     nx += stepX;
@@ -131,6 +155,30 @@ export function stepPosition(x, y, dx, dy, speedPx, dtSec, map, noclip = false, 
             continue;
           }
           const res = resolveCircleRect(nx, ny, PLAYER_RADIUS, w);
+          if (res.collided) {
+            nx = res.x;
+            ny = res.y;
+          }
+        }
+      }
+    }
+    if (segBlockers.length > 0) {
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < segBlockers.length; i++) {
+          const seg = segBlockers[i];
+          const minX = seg.x1 < seg.x2 ? seg.x1 : seg.x2;
+          const maxX = seg.x1 > seg.x2 ? seg.x1 : seg.x2;
+          const minY = seg.y1 < seg.y2 ? seg.y1 : seg.y2;
+          const maxY = seg.y1 > seg.y2 ? seg.y1 : seg.y2;
+          if (
+            nx + PLAYER_RADIUS < minX ||
+            nx - PLAYER_RADIUS > maxX ||
+            ny + PLAYER_RADIUS < minY ||
+            ny - PLAYER_RADIUS > maxY
+          ) {
+            continue;
+          }
+          const res = resolveCircleSegment(nx, ny, PLAYER_RADIUS, seg);
           if (res.collided) {
             nx = res.x;
             ny = res.y;
@@ -842,6 +890,15 @@ export function reduce(state, event, context = {}) {
     return { state: { ...state, players: nextPlayers }, silent: true };
   }
 
+  const TASK_CHAINS = {
+    wire_elec: "wire_stor",
+    wire_stor: "wire_cafe",
+    download_data: "upload_data",
+    divert_power: "accept_power",
+    fuel_storage_1: "fuel_lower",
+    fuel_lower: "fuel_storage_2",
+    fuel_storage_2: "fuel_upper",
+  };
   if (event.name === "task_complete") {
     if (state.phase !== "playing") throw new Error("Not in match.");
     if (IMPOSTOR_ROLES.includes(actor.role)) throw new Error("Impostors cannot complete tasks.");
@@ -861,7 +918,12 @@ export function reduce(state, event, context = {}) {
       return {
         ...p,
         vitalsBattery: nextBattery,
-        tasks: p.tasks.map((t) => (t.id === data.taskId ? { ...t, done: true } : t)),
+        tasks: p.tasks.map((t) => {
+          if (t.id !== data.taskId) return t;
+          const nextId = TASK_CHAINS[t.id];
+          if (nextId) return { id: nextId, done: false, startedAt: 0 };
+          return { ...t, done: true };
+        }),
       };
     });
     const visualEffects = [...state.visualEffects];
@@ -1471,7 +1533,7 @@ export function getPublicState(state, viewerId) {
   // Cameras feed visibility (allows seeing entities near any of the 4 hallway cameras)
   const canSeeViaCams = (x, y) => {
     if (!viewer || !viewer.watchingCams || (state.sabotage && state.sabotage.type === "comms")) return false;
-    return SKELD_MAP.cameras.some((c) => Math.hypot(x - c.x, y - c.y) <= 170);
+    return SKELD_MAP.cameras.some((c) => Math.hypot(x - c.x, y - c.y) <= 420);
   };
 
   // Admin map room counts (no names!)

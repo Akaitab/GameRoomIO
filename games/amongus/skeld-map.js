@@ -158,29 +158,32 @@ const SKELD_CAMERAS = [
 // 22 interactive task stations mapped to skeld.png
 const SKELD_TASKS = [
   // Common
-  { id: "swipe_card", title: "Swipe Card", kind: "common", room: "admin", x: sx(1188), y: sx(540) },
+  { id: "swipe_card", title: "Swipe Card", kind: "common", room: "admin", x: sx(1182), y: sx(542) },
   { id: "wire_elec", title: "Fix Wiring (1/3)", kind: "common", room: "electrical", x: sx(664), y: sx(512) },
-  { id: "wire_stor", title: "Fix Wiring (2/3)", kind: "common", room: "storage", x: sx(884), y: sx(556) },
-  { id: "wire_cafe", title: "Fix Wiring (3/3)", kind: "common", room: "cafeteria", x: sx(1076), y: sx(78) },
+  { id: "wire_stor", title: "Fix Wiring (2/3)", kind: "stage", room: "storage", x: sx(884), y: sx(556) },
+  { id: "wire_cafe", title: "Fix Wiring (3/3)", kind: "stage", room: "cafeteria", x: sx(786), y: sx(112) },
 
   // Short
   { id: "calibrate_dist", title: "Calibrate Distributor", kind: "short", room: "electrical", x: sx(742), y: sx(518) },
   { id: "chart_course", title: "Chart Course", kind: "short", room: "navigation", x: sx(1608), y: sx(378) },
   { id: "clean_o2", title: "Clean O2 Filter", kind: "short", room: "o2", x: sx(1190), y: sx(336) },
-  { id: "clean_vent", title: "Clean Vent", kind: "short", room: "medbay", x: sx(600), y: sx(420) },
+  { id: "clean_vent", title: "Clean Vent", kind: "short", room: "medbay", x: sx(600), y: sx(418) },
   { id: "clear_asteroids", title: "Clear Asteroids", kind: "short", room: "weapons", x: sx(1306), y: sx(184), visual: true },
-  { id: "divert_power", title: "Divert Power", kind: "short", room: "electrical", x: sx(706), y: sx(518) },
-  { id: "accept_power", title: "Accept Power", kind: "short", room: "navigation", x: sx(1558), y: sx(350) },
+  { id: "divert_power", title: "Divert Power to Nav", kind: "short", room: "electrical", x: sx(706), y: sx(518) },
+  { id: "accept_power", title: "Accept Diverted Power (Nav)", kind: "stage", room: "navigation", x: sx(1558), y: sx(350) },
   { id: "prime_shields", title: "Prime Shields", kind: "short", room: "shields", x: sx(1272), y: sx(676), visual: true },
   { id: "stabilize_steer", title: "Stabilize Steering", kind: "short", room: "navigation", x: sx(1608), y: sx(420) },
   { id: "unlock_manifolds", title: "Unlock Manifolds", kind: "short", room: "reactor", x: sx(212), y: sx(316) },
-  { id: "download_data", title: "Download Data", kind: "short", room: "cafeteria", x: sx(782), y: sx(112) },
-  { id: "upload_data", title: "Upload Data", kind: "short", room: "admin", x: sx(1092), y: sx(492) },
+  { id: "download_data", title: "Download Data (Cafeteria)", kind: "long", room: "cafeteria", x: sx(1072), y: sx(78) },
+  { id: "upload_data", title: "Upload Data (Admin)", kind: "stage", room: "admin", x: sx(1092), y: sx(492) },
 
   // Long
   { id: "align_engine", title: "Align Engine Output", kind: "long", room: "upper_engine", x: sx(368), y: sx(270) },
   { id: "empty_garbage", title: "Empty Garbage", kind: "long", room: "storage", x: sx(972), y: sx(814), visual: true },
-  { id: "fuel_engines", title: "Fuel Engines", kind: "long", room: "lower_engine", x: sx(368), y: sx(582) },
+  { id: "fuel_storage_1", title: "Fuel Engines (1/4): Storage", kind: "long", room: "storage", x: sx(952), y: sx(764) },
+  { id: "fuel_lower", title: "Fuel Engines (2/4): Lower Engine", kind: "stage", room: "lower_engine", x: sx(368), y: sx(582) },
+  { id: "fuel_storage_2", title: "Fuel Engines (3/4): Storage", kind: "stage", room: "storage", x: sx(952), y: sx(764) },
+  { id: "fuel_upper", title: "Fuel Engines (4/4): Upper Engine", kind: "stage", room: "upper_engine", x: sx(368), y: sx(270) },
   { id: "inspect_sample", title: "Inspect Sample", kind: "long", room: "medbay", x: sx(736), y: sx(368) },
   { id: "start_reactor", title: "Start Reactor", kind: "long", room: "reactor", x: sx(212), y: sx(472) },
   { id: "submit_scan", title: "Submit Scan", kind: "long", room: "medbay", x: sx(706), y: sx(416), visual: true },
@@ -211,7 +214,12 @@ const SKELD_SPAWNS = Array.from({ length: 16 }, (_, i) => {
 
 // Combine RED solid walls + GREEN walk-only obstacles into collision walls,
 // while keeping ONLY RED perimeter edges in wallSegments (vision blockers)!
-const allWalls = [...SKELD_SOLID_WALLS, ...SKELD_LOW_OBSTACLES];
+const trimmedObstacles = SKELD_LOW_OBSTACLES.map((o) => {
+  // Give a tiny bit more breathing room around wide tables & Electrical/Engine props
+  const pad = o.w > 120 && o.h > 100 ? 12 : 4;
+  return { x: o.x + pad, y: o.y + pad, w: Math.max(8, o.w - pad * 2), h: Math.max(8, o.h - pad * 2) };
+});
+const allWalls = [...SKELD_SOLID_WALLS, ...trimmedObstacles];
 
 export const SKELD_MAP = Object.freeze({
   id: "skeld",
@@ -225,6 +233,7 @@ export const SKELD_MAP = Object.freeze({
   corridors: SKELD_CORRIDORS,
   walls: allWalls,
   wallSegments: SKELD_VISION_SEGMENTS,
+  collisionSegments: SKELD_VISION_SEGMENTS,
   doors: SKELD_DOORS,
   vents: SKELD_VENTS,
   cameras: SKELD_CAMERAS,

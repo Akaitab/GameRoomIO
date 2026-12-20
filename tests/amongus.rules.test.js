@@ -68,7 +68,7 @@ test("enforces unique colors on set_dress and host-only settings with 0-3 impost
 
 test("collision prevents walking through Dropship walls and slides smoothly", () => {
   const res = stepPosition(120, 290, -1, 0.5, 200, 0.25, LOBBY_MAP, false);
-  assert.ok(res.x >= 118, `Expected x >= 118, got ${res.x}`);
+  assert.ok(res.x >= 114, `Expected x >= 114, got ${res.x}`);
   assert.ok(res.y > 290, "Expected smooth vertical wall sliding");
 });
 

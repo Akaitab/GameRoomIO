@@ -1,7 +1,7 @@
 // Service worker: caches the complete app shell so the page opens without internet.
 // Bump CACHE_VERSION whenever a cached file changes.
 
-const CACHE_VERSION = "game-room-v33";
+const CACHE_VERSION = "game-room-v35";
 const APP_SHELL = [
   "./",
   "./index.html",

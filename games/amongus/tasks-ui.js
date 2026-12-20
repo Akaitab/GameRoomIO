@@ -43,16 +43,16 @@ export function renderTaskMiniGame(container, taskDef, onComplete, onClose, avat
   else if (id === "download_data" || id === "upload_data") buildDataTransfer(body, id === "download_data", isClosed, finish);
   else if (id === "empty_garbage") buildGarbageChute(body, isClosed, finish);
   else if (id === "clean_o2") buildO2Leaves(body, finish);
-  else if (id === "clean_vent") buildCleanVent(body, avatar, finish);
-  else if (id === "fuel_engines") buildFuelTank(body, isClosed, finish);
+  else if (id === "clean_vent") buildCleanVent(body, avatar, isClosed, finish);
+  else if (id.startsWith("fuel_")) buildFuelTank(body, id, isClosed, finish);
   else if (id === "align_engine") buildAlignEngine(body, finish);
   else if (id === "calibrate_dist") buildCalibrateDials(body, isClosed, finish);
-  else if (id === "divert_power") buildDivertSlider(body, finish);
-  else if (id === "accept_power") buildAcceptPower(body, finish);
+  else if (id === "divert_power") buildDivertSlider(body, isClosed, finish);
+  else if (id === "accept_power") buildAcceptPower(body, isClosed, finish);
   else if (id === "inspect_sample") buildInspectSample(body, finish);
-  else if (id === "prime_shields") buildHexShields(body, finish);
+  else if (id === "prime_shields") buildHexShields(body, isClosed, finish);
   else if (id === "stabilize_steer") buildSteeringCrosshair(body, finish);
-  else if (id === "start_reactor") buildStartReactor(body, finish);
+  else if (id === "start_reactor") buildStartReactor(body, isClosed, finish);
   else if (id === "unlock_manifolds") buildUnlockManifolds(body, finish);
   else if (id === "clear_asteroids") buildAsteroidsCanvas(body, isClosed, finish);
   else if (id === "chart_course") buildChartCourseCanvas(body, finish);
@@ -449,7 +449,8 @@ function buildDataTransfer(body, isDown, isClosed, done) {
     ctx.fillStyle = "#0f172a"; ctx.fillRect(24, 78, 292, 18);
     ctx.fillStyle = "#22c55e"; ctx.fillRect(24, 78, 292 * pct, 18);
     ctx.fillStyle = "#fff"; ctx.font = "700 11px monospace"; ctx.textAlign = "center";
-    ctx.fillText(started ? `${label} ${Math.round(pct * 100)}%` : "READY", 170, 91);
+    const rem = Math.max(0, Math.ceil((1 - pct) * 10));
+    ctx.fillText(started ? `${label} ${Math.round(pct * 100)}% (${rem}s left)` : "READY (10s)", 170, 91);
   };
   draw(0);
 
@@ -458,7 +459,8 @@ function buildDataTransfer(body, isDown, isClosed, done) {
     started = true; btn.disabled = true; startAt = performance.now();
     const loop = () => {
       if (isClosed()) return;
-      const pct = Math.min(1, (performance.now() - startAt) / 2600);
+      const elapsed = performance.now() - startAt;
+      const pct = Math.min(1, elapsed / 10000);
       draw(pct);
       if (pct >= 1) done();
       else window.requestAnimationFrame(loop);
@@ -500,30 +502,114 @@ function buildCommsWave(body, isClosed, done) {
   body.append(cv, slider);
 }
 
-// Remaining crisp tasks
+// 8. EMPTY GARBAGE (animated chute with falling trash + red lever!)
 function buildGarbageChute(body, isClosed, done) {
-  const hint = el("p", "au-task-hint", "Hold the lever to dump debris out the chute!");
-  const track = el("div", "au-prog-track");
-  const fill = el("div", "au-prog-fill");
-  track.appendChild(fill);
-  const btn = el("button", "au-btn au-btn-accent au-reactor-pad", "⬇ HOLD LEVER");
+  const hint = el("p", "au-task-hint", "Hold the red lever down to dump all trash out!");
+  const cv = document.createElement("canvas");
+  cv.width = 340; cv.height = 175; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  const ctx = cv.getContext("2d");
+
+  let holding = false;
+  let pct = 0;
+  const pieces = Array.from({ length: 18 }, (_, i) => ({
+    x: 34 + (i * 37) % 210,
+    y: 45 + (i * 29) % 105,
+    r: 6 + (i % 4) * 2.5,
+    c: ["#16a34a", "#a16207", "#f8fafc", "#ef4444", "#eab308", "#94a3b8"][i % 6],
+    vy: 1.8 + (i % 3) * 0.9,
+  }));
+
+  const loop = () => {
+    if (isClosed()) return;
+    if (holding) {
+      pct = Math.min(1, pct + 0.011);
+    }
+    ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 0, cv.width, cv.height);
+    // Outer space opening at bottom
+    ctx.fillStyle = "#030712"; ctx.fillRect(18, 128, 240, 34);
+    // Chute chamber
+    const shake = holding ? (Math.random() - 0.5) * 4 : 0;
+    ctx.save(); ctx.translate(shake, 0);
+    ctx.fillStyle = "#334155"; ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 4;
+    ctx.fillRect(18, 14, 240, 124); ctx.strokeRect(18, 14, 240, 124);
+    for (const p of pieces) {
+      if (holding) p.y += p.vy * 2.2;
+      if (p.y > 165) p.y = holding && pct < 0.85 ? 20 : 190;
+      if (p.y <= 156) {
+        ctx.fillStyle = p.c;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Right lever track
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(286, 26, 20, 122);
+    const handleY = 30 + pct * 96;
+    ctx.fillStyle = holding ? "#22c55e" : "#ef4444";
+    ctx.fillRect(272, handleY, 48, 22);
+    ctx.fillStyle = "#fff"; ctx.font = "700 10px monospace"; ctx.textAlign = "center";
+    ctx.fillText(`${Math.round(pct * 100)}%`, 138, 152);
+
+    if (pct >= 1) { done(); return; }
+    window.requestAnimationFrame(loop);
+  };
+  window.requestAnimationFrame(loop);
+
+  const btn = el("button", "au-btn au-btn-danger au-reactor-pad", "⬇ HOLD LEVER");
   btn.type = "button";
-  let timer = null; let pct = 0;
-  btn.addEventListener("pointerdown", () => {
-    clearInterval(timer);
-    timer = setInterval(() => {
-      if (isClosed()) { clearInterval(timer); return; }
-      pct = Math.min(100, pct + 4);
-      fill.style.width = `${pct}%`;
-      if (pct >= 100) { clearInterval(timer); done(); }
-    }, 55);
-  });
-  const stop = () => clearInterval(timer);
+  btn.addEventListener("pointerdown", () => { holding = true; });
+  const stop = () => { holding = false; };
   btn.addEventListener("pointerup", stop); btn.addEventListener("pointerleave", stop);
-  body.append(hint, track, btn);
+  body.append(hint, cv, btn);
 }
 
-function buildFuelTank(body, isClosed, done) { buildGarbageChute(body, isClosed, done); }
+// 9. FUEL ENGINES (4-stage animated jerrycan: Storage -> Lower -> Storage -> Upper!)
+function buildFuelTank(body, taskId, isClosed, done) {
+  const isFill = taskId === "fuel_storage_1" || taskId === "fuel_storage_2";
+  const stageLabel =
+    taskId === "fuel_storage_1" ? "Stage 1/4: Fill fuel can in Storage"
+    : taskId === "fuel_lower" ? "Stage 2/4: Pour into Lower Engine"
+    : taskId === "fuel_storage_2" ? "Stage 3/4: Refill fuel can in Storage"
+    : "Stage 4/4: Pour into Upper Engine";
+  body.appendChild(el("p", "au-task-hint", stageLabel));
+
+  const cv = document.createElement("canvas");
+  cv.width = 320; cv.height = 160; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  const ctx = cv.getContext("2d");
+  let holding = false;
+  let pct = 0;
+
+  const loop = () => {
+    if (isClosed()) return;
+    if (holding) pct = Math.min(1, pct + 0.015);
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, cv.width, cv.height);
+
+    // Tank outline
+    ctx.fillStyle = "#1e293b"; ctx.strokeStyle = isFill ? "#ef4444" : "#f59e0b"; ctx.lineWidth = 4;
+    ctx.fillRect(96, 22, 128, 114); ctx.strokeRect(96, 22, 128, 114);
+    // Animated fuel level
+    const fh = Math.round(106 * pct);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(100, 132 - fh, 120, fh);
+    if (holding && pct < 1) {
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(154, 0, 12, 132 - fh);
+    }
+    ctx.fillStyle = "#fff"; ctx.font = "800 13px monospace"; ctx.textAlign = "center";
+    ctx.fillText(isFill ? `FILLING ${Math.round(pct * 100)}%` : `FUELING ${Math.round(pct * 100)}%`, 160, 82);
+
+    if (pct >= 1) { done(); return; }
+    window.requestAnimationFrame(loop);
+  };
+  window.requestAnimationFrame(loop);
+
+  const btn = el("button", "au-btn au-btn-accent au-reactor-pad", isFill ? "⛽ HOLD TO FILL CAN" : "🔥 HOLD TO FUEL ENGINE");
+  btn.type = "button";
+  btn.addEventListener("pointerdown", () => { holding = true; });
+  const stop = () => { holding = false; };
+  btn.addEventListener("pointerup", stop); btn.addEventListener("pointerleave", stop);
+  body.append(cv, btn);
+}
 
 function buildO2Leaves(body, done) {
   body.appendChild(el("p", "au-task-hint", "Tap all 6 leaves to pull them out of the O2 vent!"));
@@ -541,31 +627,72 @@ function buildO2Leaves(body, done) {
   body.appendChild(row);
 }
 
-function buildCleanVent(body, avatar, done) {
+// 10. CLEAN VENT (animated vent shaft with avatar + puff bursts!)
+function buildCleanVent(body, avatar, isClosed, done) {
+  const hint = el("p", "au-task-hint", "Tap all 5 debris spots inside the vent shaft!");
   const cv = document.createElement("canvas");
-  cv.width = 240; cv.height = 90; cv.style.borderRadius = "8px";
+  cv.width = 340; cv.height = 175; cv.style.width = "100%"; cv.style.borderRadius = "10px";
   const ctx = cv.getContext("2d");
-  ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 0, 240, 90);
-  drawCrewmate(ctx, 120, 56, {
-    scale: 1.1,
-    color: (avatar && avatar.color) || "green",
-    hat: (avatar && avatar.hat) || "none",
-    outfit: (avatar && avatar.outfit) || "none",
+
+  const items = [
+    { x: 92, y: 118, kind: "leaf", c: "#16a34a", alive: true },
+    { x: 165, y: 132, kind: "slime", c: "#a855f7", alive: true },
+    { x: 242, y: 120, kind: "rock", c: "#94a3b8", alive: true },
+    { x: 128, y: 146, kind: "paper", c: "#f8fafc", alive: true },
+    { x: 210, y: 148, kind: "bug", c: "#f59e0b", alive: true },
+  ];
+  const puffs = [];
+
+  cv.addEventListener("pointerdown", (e) => {
+    const r = cv.getBoundingClientRect();
+    const mx = ((e.clientX - r.left) / r.width) * cv.width;
+    const my = ((e.clientY - r.top) / r.height) * cv.height;
+    for (const it of items) {
+      if (it.alive && Math.hypot(it.x - mx, it.y - my) < 26) {
+        it.alive = false;
+        for (let k = 0; k < 7; k++) {
+          puffs.push({ x: it.x, y: it.y, vx: (Math.random() - 0.5) * 4, vy: -1 - Math.random() * 2.5, life: 1, c: it.c });
+        }
+        const left = items.filter((x) => x.alive).length;
+        hint.textContent = left > 0 ? `${left} debris items left!` : "Vent sparkling clean!";
+        if (left === 0) setTimeout(done, 250);
+        break;
+      }
+    }
   });
-  body.appendChild(cv);
-  body.appendChild(el("p", "au-task-hint", "Tap all 5 debris spots inside the vent!"));
-  const row = el("div", "au-chip-grid");
-  let left = 5;
-  for (const em of ["🪨", "🦠", "🕸️", "🪨", "💨"]) {
-    const b = el("button", "au-btn au-clear-item", em); b.type = "button";
-    b.addEventListener("click", () => {
-      if (b.disabled) return;
-      b.disabled = true; b.style.opacity = "0.18";
-      if (--left <= 0) done();
+
+  const loop = () => {
+    if (isClosed()) return;
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, cv.width, cv.height);
+    // Steel vent walls & grate rim
+    ctx.fillStyle = "#334155"; ctx.fillRect(28, 76, 284, 88);
+    ctx.strokeStyle = "#64748b"; ctx.lineWidth = 5; ctx.strokeRect(28, 76, 284, 88);
+    // Your avatar peering in from top
+    drawCrewmate(ctx, 170, 54, {
+      scale: 1.15,
+      color: (avatar && avatar.color) || "green",
+      hat: (avatar && avatar.hat) || "none",
+      outfit: (avatar && avatar.outfit) || "none",
     });
-    row.appendChild(b);
-  }
-  body.appendChild(row);
+    // Debris
+    const t = performance.now() * 0.004;
+    for (const it of items) {
+      if (!it.alive) continue;
+      ctx.fillStyle = it.c; ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(it.x, it.y + Math.sin(t + it.x) * 2.5, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // Dust puffs
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i]; p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+      if (p.life <= 0) { puffs.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life; ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    window.requestAnimationFrame(loop);
+  };
+  window.requestAnimationFrame(loop);
+  body.append(hint, cv);
 }
 
 function buildAlignEngine(body, done) {
@@ -589,18 +716,72 @@ function buildAlignEngine(body, done) {
   body.append(cv, slider);
 }
 
-function buildDivertSlider(body, done) {
-  body.appendChild(el("p", "au-task-hint", "Slide breaker lever to 100!"));
-  const s = document.createElement("input"); s.type = "range"; s.min = "0"; s.max = "100"; s.value = "0"; s.className = "au-range";
-  s.addEventListener("input", () => { if (Number(s.value) >= 95) done(); });
-  body.appendChild(s);
+// 11. DIVERT POWER (real 8-slider Electrical breaker board!)
+function buildDivertSlider(body, isClosed, done) {
+  body.appendChild(el("p", "au-task-hint", "Push the highlighted NAV switch all the way UP!"));
+  const cv = document.createElement("canvas");
+  cv.width = 360; cv.height = 155; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  const ctx = cv.getContext("2d");
+  const labels = ["WEP", "SHD", "NAV", "COM", "O2", "L.EN", "U.EN", "SEC"];
+  const targetIdx = 2; // NAV
+  const slider = document.createElement("input");
+  slider.type = "range"; slider.min = "0"; slider.max = "100"; slider.value = "0"; slider.className = "au-range";
+
+  const loop = () => {
+    if (isClosed()) return;
+    const val = Number(slider.value) / 100;
+    const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.008);
+    ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 0, cv.width, cv.height);
+    for (let i = 0; i < labels.length; i++) {
+      const x = 14 + i * 42;
+      const isT = i === targetIdx;
+      const lv = isT ? Math.max(0.2, val) : 0.35 + (i % 3) * 0.1;
+      // Glowing power bar
+      ctx.fillStyle = "#0f172a"; ctx.fillRect(x, 16, 30, 54);
+      ctx.fillStyle = isT ? `rgba(250, 204, 21, ${0.7 + pulse * 0.3})` : "#f59e0b";
+      ctx.fillRect(x + 3, 68 - 48 * lv, 24, 48 * lv);
+      // Slider track
+      ctx.fillStyle = "#0f172a"; ctx.fillRect(x + 11, 80, 8, 50);
+      ctx.fillStyle = isT ? "#facc15" : "#64748b";
+      ctx.fillRect(x + 3, isT ? 116 - val * 36 : 104, 24, 12);
+      ctx.fillStyle = isT ? "#facc15" : "#cbd5e1";
+      ctx.font = "700 9px monospace"; ctx.textAlign = "center";
+      ctx.fillText(labels[i], x + 15, 146);
+    }
+    window.requestAnimationFrame(loop);
+  };
+  window.requestAnimationFrame(loop);
+  slider.addEventListener("input", () => { if (Number(slider.value) >= 95) done(); });
+  body.append(cv, slider);
 }
 
-function buildAcceptPower(body, done) {
-  body.appendChild(el("p", "au-task-hint", "Flip the power receiver switch!"));
-  const b = el("button", "au-btn au-btn-primary au-reactor-pad", "⚡ ACCEPT POWER"); b.type = "button";
-  b.addEventListener("click", done);
-  body.appendChild(b);
+// 12. ACCEPT DIVERTED POWER (illuminated fuse connector!)
+function buildAcceptPower(body, isClosed, done) {
+  body.appendChild(el("p", "au-task-hint", "Tap the central metal fuse switch to route power!"));
+  const cv = document.createElement("canvas");
+  cv.width = 320; cv.height = 150; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  const ctx = cv.getContext("2d");
+  let flipped = false;
+
+  const draw = () => {
+    ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 0, cv.width, cv.height);
+    // Horizontal power conduits
+    ctx.strokeStyle = flipped ? "#facc15" : "#475569"; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(0, 75); ctx.lineTo(118, 75); ctx.moveTo(202, 75); ctx.lineTo(320, 75); ctx.stroke();
+    // Central rotatable fuse
+    ctx.save(); ctx.translate(160, 75); ctx.rotate(flipped ? 0 : Math.PI / 2);
+    ctx.fillStyle = flipped ? "#22c55e" : "#94a3b8"; ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 4;
+    ctx.fillRect(-48, -14, 96, 28); ctx.strokeRect(-48, -14, 96, 28);
+    ctx.restore();
+    ctx.fillStyle = flipped ? "#86efac" : "#facc15"; ctx.font = "800 12px monospace"; ctx.textAlign = "center";
+    ctx.fillText(flipped ? "POWER ROUTED!" : "TAP SWITCH", 160, 134);
+  };
+  draw();
+  cv.addEventListener("pointerdown", () => {
+    if (flipped) return;
+    flipped = true; draw(); setTimeout(done, 350);
+  });
+  body.appendChild(cv);
 }
 
 function buildInspectSample(body, finish) {
@@ -620,21 +801,62 @@ function buildInspectSample(body, finish) {
   body.append(hint, startBtn, row);
 }
 
-function buildHexShields(body, done) {
-  body.appendChild(el("p", "au-task-hint", "Prime all 5 red shield hexagons."));
-  const grid = el("div", "au-numpad");
-  let left = 5;
-  for (let i = 0; i < 7; i++) {
-    const isRed = i < 5;
-    const b = el("button", `au-btn${isRed ? " au-btn-danger" : ""}`, isRed ? "⬡ LOW" : "⬡ OK");
-    b.type = "button"; b.disabled = !isRed;
-    b.addEventListener("click", () => {
-      b.disabled = true; b.className = "au-btn au-btn-primary"; b.textContent = "⬡ OK";
-      if (--left <= 0) done();
-    });
-    grid.appendChild(b);
-  }
-  body.appendChild(grid);
+// 13. PRIME SHIELDS (illuminated Canvas honeycomb of 7 hexagons!)
+function buildHexShields(body, isClosed, done) {
+  body.appendChild(el("p", "au-task-hint", "Tap all red hexagons to charge the shields!"));
+  const cv = document.createElement("canvas");
+  cv.width = 320; cv.height = 190; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  const ctx = cv.getContext("2d");
+
+  const hexes = [
+    { x: 160, y: 95, on: false },
+    { x: 160, y: 42, on: false },
+    { x: 160, y: 148, on: false },
+    { x: 112, y: 68, on: false },
+    { x: 112, y: 122, on: true },
+    { x: 208, y: 68, on: false },
+    { x: 208, y: 122, on: true },
+  ];
+
+  cv.addEventListener("pointerdown", (e) => {
+    const r = cv.getBoundingClientRect();
+    const mx = ((e.clientX - r.left) / r.width) * cv.width;
+    const my = ((e.clientY - r.top) / r.height) * cv.height;
+    for (const h of hexes) {
+      if (!h.on && Math.hypot(h.x - mx, h.y - my) < 28) {
+        h.on = true;
+        if (hexes.every((x) => x.on)) setTimeout(done, 250);
+        break;
+      }
+    }
+  });
+
+  const drawHex = (cx, cy, rad) => {
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const px = cx + Math.cos(a) * rad;
+      const py = cy + Math.sin(a) * rad;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+
+  const loop = () => {
+    if (isClosed()) return;
+    ctx.fillStyle = "#0b1220"; ctx.fillRect(0, 0, cv.width, cv.height);
+    const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.006);
+    for (const h of hexes) {
+      drawHex(h.x, h.y, 26);
+      ctx.fillStyle = h.on ? `rgba(56, 189, 248, ${0.7 + pulse * 0.3})` : "#dc2626";
+      ctx.strokeStyle = h.on ? "#bae6fd" : "#7f1d1d";
+      ctx.lineWidth = 3;
+      ctx.fill(); ctx.stroke();
+    }
+    window.requestAnimationFrame(loop);
+  };
+  window.requestAnimationFrame(loop);
+  body.appendChild(cv);
 }
 
 function buildSteeringCrosshair(body, done) {
@@ -644,36 +866,113 @@ function buildSteeringCrosshair(body, done) {
   body.appendChild(b);
 }
 
-function buildStartReactor(body, done) {
-  const hint = el("p", "au-task-hint", "Repeat the flashing 3-step pattern!");
-  const seq = [0, 4, 8]; let idx = 0;
-  const grid = el("div", "au-reactor-grid");
-  const btns = [];
-  for (let i = 0; i < 9; i++) {
-    const b = el("button", "au-btn au-reactor-cell", ""); b.type = "button";
-    b.addEventListener("click", () => {
-      if (i === seq[idx]) { b.classList.add("is-on"); if (++idx >= seq.length) done(); }
-      else { idx = 0; btns.forEach((x) => x.classList.remove("is-on")); hint.textContent = "Wrong tile! Restarting sequence."; }
-    });
-    btns.push(b); grid.appendChild(b);
-  }
-  seq.forEach((cell, step) => {
-    setTimeout(() => { btns[cell].classList.add("is-flash"); setTimeout(() => btns[cell].classList.remove("is-flash"), 420); }, 300 + step * 520);
+// 14. START REACTOR (real dual-panel Simon Says, growing 1 -> 5 steps!)
+function buildStartReactor(body, isClosed, done) {
+  const hint = el("p", "au-task-hint", "Watch the left screen, then repeat the pattern (5 rounds)!");
+  const cv = document.createElement("canvas");
+  cv.width = 360; cv.height = 190; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  const ctx = cv.getContext("2d");
+
+  const fullSeq = Array.from({ length: 5 }, () => Math.floor(Math.random() * 9));
+  let round = 1;
+  let userIdx = 0;
+  let showing = true;
+  let flashCell = -1;
+  let tappedCell = -1;
+  let errorFlash = false;
+
+  const playRound = () => {
+    showing = true; userIdx = 0; flashCell = -1;
+    for (let i = 0; i < round; i++) {
+      setTimeout(() => { if (!isClosed()) flashCell = fullSeq[i]; }, 380 + i * 520);
+      setTimeout(() => { if (!isClosed()) flashCell = -1; }, 760 + i * 520);
+    }
+    setTimeout(() => { if (!isClosed()) showing = false; }, 450 + round * 520);
+  };
+  playRound();
+
+  const rightOrigin = [212, 46];
+  const cellSz = 38;
+  const gap = 6;
+
+  cv.addEventListener("pointerdown", (e) => {
+    if (showing) return;
+    const r = cv.getBoundingClientRect();
+    const mx = ((e.clientX - r.left) / r.width) * cv.width;
+    const my = ((e.clientY - r.top) / r.height) * cv.height;
+    for (let i = 0; i < 9; i++) {
+      const cx = rightOrigin[0] + (i % 3) * (cellSz + gap);
+      const cy = rightOrigin[1] + Math.floor(i / 3) * (cellSz + gap);
+      if (mx >= cx && mx <= cx + cellSz && my >= cy && my <= cy + cellSz) {
+        tappedCell = i;
+        setTimeout(() => { if (tappedCell === i) tappedCell = -1; }, 160);
+        if (i === fullSeq[userIdx]) {
+          userIdx++;
+          if (userIdx >= round) {
+            if (round >= 5) { hint.textContent = "Reactor started!"; setTimeout(done, 250); }
+            else { round++; hint.textContent = `Good! Round ${round} / 5...`; playRound(); }
+          }
+        } else {
+          errorFlash = true;
+          hint.textContent = "Wrong tile! Watch carefully...";
+          setTimeout(() => { errorFlash = false; playRound(); }, 500);
+        }
+        break;
+      }
+    }
   });
-  body.append(hint, grid);
+
+  const loop = () => {
+    if (isClosed()) return;
+    ctx.fillStyle = "#111827"; ctx.fillRect(0, 0, cv.width, cv.height);
+    // Top LED progress pips on both panels
+    for (let p = 0; p < 5; p++) {
+      ctx.fillStyle = p < round - 1 ? "#22c55e" : "#334155";
+      ctx.beginPath(); ctx.arc(42 + p * 22, 24, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = p < userIdx ? "#22c55e" : "#334155";
+      ctx.beginPath(); ctx.arc(228 + p * 22, 24, 6, 0, Math.PI * 2); ctx.fill();
+    }
+    // Left display panel
+    for (let i = 0; i < 9; i++) {
+      const cx = 22 + (i % 3) * (cellSz + gap);
+      const cy = 46 + Math.floor(i / 3) * (cellSz + gap);
+      ctx.fillStyle = flashCell === i ? "#38bdf8" : "#0b1220";
+      ctx.fillRect(cx, cy, cellSz, cellSz);
+    }
+    // Right interactive keypad
+    for (let i = 0; i < 9; i++) {
+      const cx = rightOrigin[0] + (i % 3) * (cellSz + gap);
+      const cy = rightOrigin[1] + Math.floor(i / 3) * (cellSz + gap);
+      ctx.fillStyle = errorFlash ? "#dc2626" : tappedCell === i ? "#38bdf8" : showing ? "#334155" : "#475569";
+      ctx.fillRect(cx, cy, cellSz, cellSz);
+    }
+    window.requestAnimationFrame(loop);
+  };
+  window.requestAnimationFrame(loop);
+  body.append(hint, cv);
 }
 
+// 15. UNLOCK MANIFOLDS (click 1 to 10 in order, Reactor!)
 function buildUnlockManifolds(body, done) {
-  body.appendChild(el("p", "au-task-hint", "Tap numbers 1 to 10 in order."));
+  const hint = el("p", "au-task-hint", "Tap numbers 1 to 10 in order!");
   const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].sort(() => Math.random() - 0.5);
   let next = 1;
   const grid = el("div", "au-manifold-grid");
+  const btns = [];
   for (const n of nums) {
     const b = el("button", "au-btn", String(n)); b.type = "button";
-    b.addEventListener("click", () => { if (n === next) { b.disabled = true; b.classList.add("au-btn-primary"); if (++next > 10) done(); } });
-    grid.appendChild(b);
+    b.addEventListener("click", () => {
+      if (n === next) {
+        b.disabled = true; b.classList.add("au-btn-primary");
+        if (++next > 10) done();
+      } else {
+        next = 1; hint.textContent = "Wrong number! Reset to 1.";
+        btns.forEach((x) => { x.disabled = false; x.classList.remove("au-btn-primary"); });
+      }
+    });
+    btns.push(b); grid.appendChild(b);
   }
-  body.appendChild(grid);
+  body.append(hint, grid);
 }
 
 function buildChartCourseCanvas(body, done) {

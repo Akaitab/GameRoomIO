@@ -11,7 +11,7 @@ export const MAX_PLAYERS = 16;
 export const SIM_TICK_MS = 50; // 20 Hz server simulation
 export const SNAPSHOT_INTERVAL_MS = 66; // ~15 Hz snapshot cadence
 
-export const PLAYER_RADIUS = 18;
+export const PLAYER_RADIUS = 14;
 export const BASE_MOVE_SPEED = 185; // px/sec at 1.0x speed
 export const INTERACT_RADIUS = 72;
 

@@ -830,9 +830,9 @@ export const amongUsUI = {
     for (const cam of SKELD_MAP.cameras) {
       const card = el("div", "au-cam-card");
       card.appendChild(el("div", "au-cam-title", `🔴 ${cam.label}`));
-      const cv = el("canvas"); cv.width = 280; cv.height = 140; cv.style.width = "100%"; cv.style.borderRadius = "6px";
+      const cv = el("canvas"); cv.width = 360; cv.height = 220; cv.style.width = "100%"; cv.style.borderRadius = "6px";
       const ctx = cv.getContext("2d");
-      drawWorld(ctx, cv, SKELD_MAP, this._state, this._state.players, { x: cam.x, y: cam.y }, this._animT, { now: Date.now() });
+      drawWorld(ctx, cv, SKELD_MAP, this._state, this._state.players, { x: cam.x, y: cam.y }, this._animT, { now: Date.now(), zoom: 0.56 });
       card.appendChild(cv);
       grid.appendChild(card);
     }
