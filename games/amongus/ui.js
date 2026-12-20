@@ -722,6 +722,11 @@ export const amongUsUI = {
         const vanCd = Math.ceil((you.vanishCdMs || 0) / 1000);
         this._refs.abilityBtn.disabled = isPhantomVanished || vanCd > 0;
         this._refs.abilityBtn.textContent = vanCd > 0 && !isPhantomVanished ? `VANISH (${vanCd}s)` : "VANISH";
+      } else if (myRole === "shapeshifter") {
+        const shCd = Math.ceil((you.shiftCdMs || 0) / 1000);
+        const shifted = Boolean(you.isShifted);
+        this._refs.abilityBtn.disabled = !shifted && shCd > 0;
+        this._refs.abilityBtn.textContent = shifted ? "UNSHIFT" : shCd > 0 ? `SHIFT (${shCd}s)` : "SHIFT";
       } else {
         this._refs.abilityBtn.disabled = false;
         this._refs.abilityBtn.textContent = labels[myRole] || "ABILITY";

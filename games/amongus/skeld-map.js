@@ -149,10 +149,10 @@ const SKELD_VENTS = [
 
 // 4 Hallway Security Cameras
 const SKELD_CAMERAS = [
-  { id: "cam_nw", label: "NW Hall (MedBay)", x: sx(668), y: sx(170) },
-  { id: "cam_w", label: "W Hall (Security)", x: sx(368), y: sx(336) },
-  { id: "cam_c", label: "Central (Admin)", x: sx(946), y: sx(398) },
-  { id: "cam_e", label: "East Hall (Nav)", x: sx(1352), y: sx(332) },
+  { id: "cam_nw", label: "NW Hall (MedBay)", x: sx(716), y: sx(166) },
+  { id: "cam_w", label: "W Hall (Security)", x: sx(346), y: sx(391) },
+  { id: "cam_c", label: "Central (Admin)", x: sx(986), y: sx(449) },
+  { id: "cam_e", label: "East Hall (Nav)", x: sx(1424), y: sx(371) },
 ];
 
 // All official The Skeld task stations mapped to skeld.png

@@ -1258,7 +1258,11 @@ export function reduce(state, event, context = {}) {
         state: {
           ...state,
           visualEffects: fx,
-          players: state.players.map((p) => (p.id === actor.id ? { ...p, shiftTargetId: null, shiftUntil: 0 } : p)),
+          players: state.players.map((p) =>
+            p.id === actor.id
+              ? { ...p, shiftTargetId: null, shiftUntil: 0, shiftCdUntil: now + state.settings.shapeshifterCooldown * 1000 }
+              : p,
+          ),
           dirty: true,
         },
       };
@@ -1586,7 +1590,7 @@ export function tick(state, context = {}) {
     }
     // Auto-expire shapeshift, vanish, engineer vent timer, tracker
     if (p.shiftUntil && now >= p.shiftUntil) {
-      updated = { ...updated, shiftTargetId: null, shiftUntil: 0 };
+      updated = { ...updated, shiftTargetId: null, shiftUntil: 0, shiftCdUntil: now + state.settings.shapeshifterCooldown * 1000 };
       movedAny = true;
     }
     if (p.vanishUntil && now >= p.vanishUntil) {
@@ -1781,6 +1785,7 @@ export function getPublicState(state, viewerId) {
       trackUsesLeft: isSelf ? p.trackUsesLeft || 0 : 0,
       trackCdMs: isSelf ? Math.max(0, (p.trackCdUntil || 0) - now) : 0,
       protectCdMs: isSelf ? Math.max(0, (p.protectCdUntil || 0) - now) : 0,
+      isShifted: isSelf ? Boolean(p.shiftTargetId) : false,
       shiftCdMs: isSelf ? Math.max(0, (p.shiftCdUntil || 0) - now) : 0,
       vanishCdMs: isSelf ? Math.max(0, (p.vanishCdUntil || 0) - now) : 0,
       noclip: TEST_MODE && isSelf ? Boolean(p.noclip) : false,

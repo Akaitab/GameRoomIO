@@ -669,34 +669,34 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
     }
   }
 
-  // Cameras (mounted on hallway top wall with crisp housing + slow blinking red light when watched)
+  // Cameras (blink red directly on the baked-in Skeld camera artwork when watched)
   for (const cam of map.cameras || []) {
     ctx.save();
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = "#090d14";
-    ctx.lineWidth = 1.8;
-    roundRectPath(ctx, cam.x - 11, cam.y - 6, 22, 12, 3);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#475569";
-    ctx.fillRect(cam.x - 6, cam.y + 4, 12, 3);
+    if (!bgImg) {
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#090d14";
+      ctx.lineWidth = 1.8;
+      roundRectPath(ctx, cam.x - 11, cam.y - 6, 22, 12, 3);
+      ctx.fill();
+      ctx.stroke();
+    }
     const pulseOn = state.camsActive ? (0.5 + 0.5 * Math.sin(animT * 2.4)) : 0;
-    if (state.camsActive && pulseOn > 0.25) {
-      const glow = ctx.createRadialGradient(cam.x, cam.y, 1, cam.x, cam.y, 16);
-      glow.addColorStop(0, `rgba(239, 68, 68, ${0.95 * pulseOn})`);
+    if (state.camsActive && pulseOn > 0.22) {
+      const glow = ctx.createRadialGradient(cam.x, cam.y, 1, cam.x, cam.y, 14);
+      glow.addColorStop(0, `rgba(239, 68, 68, ${0.92 * pulseOn})`);
       glow.addColorStop(1, "rgba(239, 68, 68, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(cam.x, cam.y, 16, 0, Math.PI * 2);
+      ctx.arc(cam.x, cam.y, 14, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = `rgba(255, 65, 65, ${0.45 + 0.55 * pulseOn})`;
+      ctx.fillStyle = `rgba(255, 58, 58, ${0.5 + 0.5 * pulseOn})`;
       ctx.beginPath();
-      ctx.arc(cam.x, cam.y, 4.2, 0, Math.PI * 2);
+      ctx.arc(cam.x, cam.y, 3.6, 0, Math.PI * 2);
       ctx.fill();
-    } else {
+    } else if (!bgImg) {
       ctx.fillStyle = "#334155";
       ctx.beginPath();
-      ctx.arc(cam.x, cam.y, 3.2, 0, Math.PI * 2);
+      ctx.arc(cam.x, cam.y, 3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

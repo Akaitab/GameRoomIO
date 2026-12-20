@@ -195,12 +195,12 @@ function buildSwipeCard(body, avatar, done) {
     if (!dragging) return;
     dragging = false;
     const dt = performance.now() - startAt;
-    if (cardX < cv.width - 165) {
+    if (cardX < cv.width - 150) {
       status.textContent = "Bad read — swipe all the way right."; ledColor = "#ef4444"; cardX = 16;
-    } else if (dt < 340) {
-      status.textContent = "Too fast! Swipe smoothly."; ledColor = "#ef4444"; cardX = 16;
-    } else if (dt > 1800) {
-      status.textContent = "Too slow! Swipe smoothly."; ledColor = "#ef4444"; cardX = 16;
+    } else if (dt < 520) {
+      status.textContent = "Too fast! Try a steady pace."; ledColor = "#ef4444"; cardX = 16;
+    } else if (dt > 980) {
+      status.textContent = "Too slow! Try a steady pace."; ledColor = "#ef4444"; cardX = 16;
     } else {
       status.textContent = "ACCEPTED. THANK YOU!"; ledColor = "#22c55e"; draw(); done(); return;
     }
@@ -1095,13 +1095,186 @@ function buildUnlockManifolds(body, done) {
 }
 
 function buildChartCourseCanvas(body, done) {
-  body.appendChild(el("p", "au-task-hint", "Tap the 4 waypoints along the plotted course!"));
-  const row = el("div", "au-switch-row");
-  let next = 1;
-  for (let i = 1; i <= 4; i++) {
-    const b = el("button", "au-btn au-btn-accent", `🚀 WP ${i}`); b.type = "button";
-    b.addEventListener("click", () => { if (i === next) { b.disabled = true; b.className = "au-btn au-btn-primary"; if (++next > 4) done(); } });
-    row.appendChild(b);
-  }
-  body.appendChild(row);
+  body.appendChild(el("p", "au-task-hint", "Drag the ship along the zig-zag dotted line to the final node!"));
+  const cv = document.createElement("canvas");
+  cv.width = 380; cv.height = 190; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  cv.style.touchAction = "none";
+  cv.style.cursor = "grab";
+  const ctx = cv.getContext("2d");
+
+  // 5-node zig-zag waypoints (alternating high/low across the chart)
+  const xs = [36, 114, 190, 266, 344];
+  const baseHigh = Math.random() < 0.5;
+  const nodes = xs.map((x, i) => {
+    const up = (i % 2 === 0) ? baseHigh : !baseHigh;
+    const jitter = (Math.random() - 0.5) * 18;
+    return { x, y: (up ? 52 : 138) + jitter };
+  });
+
+  // Fixed stars for atmosphere
+  const stars = Array.from({ length: 28 }, (_, i) => ({
+    x: (i * 73 + 19) % cv.width,
+    y: (i * 41 + 13) % cv.height,
+    r: (i % 3 === 0) ? 1.6 : 0.9,
+  }));
+
+  let reached = 0; // index of last reached node (0..4)
+  let segT = 0; // progress along segment [reached -> reached + 1]
+  let dragging = false;
+  let completed = false;
+
+  const shipPos = () => {
+    if (reached >= nodes.length - 1) return { x: nodes[nodes.length - 1].x, y: nodes[nodes.length - 1].y };
+    const a = nodes[reached];
+    const b = nodes[reached + 1];
+    return { x: a.x + (b.x - a.x) * segT, y: a.y + (b.y - a.y) * segT };
+  };
+
+  const draw = () => {
+    // Deep blue star chart backdrop
+    ctx.fillStyle = "#0b1930";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    // Subtle navigation grid
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx <= cv.width; gx += 38) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, cv.height); ctx.stroke();
+    }
+    for (let gy = 0; gy <= cv.height; gy += 38) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cv.width, gy); ctx.stroke();
+    }
+
+    // Stars
+    ctx.fillStyle = "rgba(226, 232, 240, 0.55)";
+    for (const s of stars) {
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Remaining dashed zig-zag guide path
+    ctx.save();
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.7)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 7]);
+    ctx.beginPath();
+    ctx.moveTo(nodes[0].x, nodes[0].y);
+    for (let i = 1; i < nodes.length; i++) ctx.lineTo(nodes[i].x, nodes[i].y);
+    ctx.stroke();
+    ctx.restore();
+
+    // Completed solid glowing line
+    const sp = shipPos();
+    ctx.save();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(nodes[0].x, nodes[0].y);
+    for (let i = 1; i <= reached; i++) ctx.lineTo(nodes[i].x, nodes[i].y);
+    ctx.lineTo(sp.x, sp.y);
+    ctx.stroke();
+    ctx.restore();
+
+    // Waypoint circles
+    nodes.forEach((n, i) => {
+      const doneNode = i <= reached;
+      const isNext = i === reached + 1;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, isNext ? 11 : 9, 0, Math.PI * 2);
+      ctx.fillStyle = doneNode ? "#22c55e" : isNext ? "#facc15" : "#1e293b";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = doneNode ? "#86efac" : isNext ? "#fef08a" : "#94a3b8";
+      ctx.stroke();
+    });
+
+    // Mini spaceship rotated toward the next waypoint
+    const nextNode = nodes[Math.min(reached + 1, nodes.length - 1)];
+    const prevNode = nodes[Math.max(0, Math.min(reached, nodes.length - 2))];
+    const ang = Math.atan2(nextNode.y - prevNode.y, nextNode.x - prevNode.x);
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.rotate(ang);
+    ctx.fillStyle = "#f8fafc";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(15, 0);
+    ctx.lineTo(-10, -9);
+    ctx.lineTo(-5, 0);
+    ctx.lineTo(-10, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Cockpit visor
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(2, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  draw();
+
+  const toCanvas = (ev) => {
+    const r = cv.getBoundingClientRect();
+    return {
+      x: ((ev.clientX - r.left) / r.width) * cv.width,
+      y: ((ev.clientY - r.top) / r.height) * cv.height,
+    };
+  };
+
+  cv.addEventListener("pointerdown", (ev) => {
+    if (completed) return;
+    const pt = toCanvas(ev);
+    const sp = shipPos();
+    if (Math.hypot(pt.x - sp.x, pt.y - sp.y) <= 32) {
+      dragging = true;
+      cv.style.cursor = "grabbing";
+      try { cv.setPointerCapture(ev.pointerId); } catch {}
+    }
+  });
+
+  cv.addEventListener("pointermove", (ev) => {
+    if (!dragging || completed) return;
+    const pt = toCanvas(ev);
+    while (reached < nodes.length - 1) {
+      const a = nodes[reached];
+      const b = nodes[reached + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const lenSq = dx * dx + dy * dy;
+      const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / lenSq));
+      // Distance perpendicular from the zig-zag track
+      const px = a.x + dx * t;
+      const py = a.y + dy * t;
+      if (Math.hypot(pt.x - px, pt.y - py) > 36) break;
+      segT = t;
+      if (t >= 0.96) {
+        reached++;
+        segT = 0;
+        if (reached >= nodes.length - 1) {
+          completed = true;
+          dragging = false;
+          draw();
+          done();
+          return;
+        }
+      } else {
+        break;
+      }
+    }
+    draw();
+  });
+
+  const release = (ev) => {
+    if (!dragging) return;
+    dragging = false;
+    cv.style.cursor = "grab";
+    segT = 0; // Snap back to last reached waypoint if let go mid-segment
+    try { cv.releasePointerCapture(ev.pointerId); } catch {}
+    draw();
+  };
+  cv.addEventListener("pointerup", release);
+  cv.addEventListener("pointercancel", release);
+
+  body.appendChild(cv);
 }
