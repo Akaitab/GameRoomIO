@@ -329,7 +329,7 @@ export const amongUsUI = {
 
   _send(name, data) {
     if (this._api && typeof this._api.sendEvent === "function") {
-      this._api.sendEvent({ name, data });
+      this._api.sendEvent(name, data);
     }
   },
 
