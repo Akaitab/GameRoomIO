@@ -126,25 +126,25 @@ const SKELD_DOORS = [
 // 14 vents in the exact 6-loop Skeld network
 const SKELD_VENTS = [
   // Loop 1: Reactor (N) <-> Upper Engine
-  { id: "v_reactor_n", room: "reactor", x: sx(236), y: sx(316), links: ["v_upper_engine"] },
-  { id: "v_upper_engine", room: "upper_engine", x: sx(406), y: sx(146), links: ["v_reactor_n"] },
+  { id: "v_reactor_n", room: "reactor", x: sx(204), y: sx(346), links: ["v_upper_engine"] },
+  { id: "v_upper_engine", room: "upper_engine", x: sx(422), y: sx(146), links: ["v_reactor_n"] },
   // Loop 2: Reactor (S) <-> Lower Engine
-  { id: "v_reactor_s", room: "reactor", x: sx(230), y: sx(478), links: ["v_lower_engine"] },
-  { id: "v_lower_engine", room: "lower_engine", x: sx(406), y: sx(706), links: ["v_reactor_s"] },
+  { id: "v_reactor_s", room: "reactor", x: sx(242), y: sx(484), links: ["v_lower_engine"] },
+  { id: "v_lower_engine", room: "lower_engine", x: sx(422), y: sx(710), links: ["v_reactor_s"] },
   // Loop 3: Electrical <-> MedBay <-> Security
-  { id: "v_electrical", room: "electrical", x: sx(652), y: sx(524), links: ["v_medbay", "v_security"] },
-  { id: "v_medbay", room: "medbay", x: sx(600), y: sx(420), links: ["v_electrical", "v_security"] },
-  { id: "v_security", room: "security", x: sx(498), y: sx(366), links: ["v_electrical", "v_medbay"] },
+  { id: "v_electrical", room: "electrical", x: sx(626), y: sx(516), links: ["v_medbay", "v_security"] },
+  { id: "v_medbay", room: "medbay", x: sx(599), y: sx(386), links: ["v_electrical", "v_security"] },
+  { id: "v_security", room: "security", x: sx(524), y: sx(480), links: ["v_electrical", "v_medbay"] },
   // Loop 4: Admin <-> Cafeteria <-> Hallway (East)
-  { id: "v_admin", room: "admin", x: sx(1182), y: sx(576), links: ["v_cafeteria", "v_hallway_e"] },
-  { id: "v_cafeteria", room: "cafeteria", x: sx(1118), y: sx(256), links: ["v_admin", "v_hallway_e"] },
-  { id: "v_hallway_e", room: "weapons", x: sx(1332), y: sx(322), links: ["v_admin", "v_cafeteria"] },
+  { id: "v_admin", room: "admin", x: sx(1054), y: sx(588), links: ["v_cafeteria", "v_hallway_e"] },
+  { id: "v_cafeteria", room: "cafeteria", x: sx(1084), y: sx(238), links: ["v_admin", "v_hallway_e"] },
+  { id: "v_hallway_e", room: "east_hall", x: sx(1284), y: sx(472), links: ["v_admin", "v_cafeteria"] },
   // Loop 5: Nav (N) <-> Weapons
-  { id: "v_nav_n", room: "navigation", x: sx(1552), y: sx(356), links: ["v_weapons"] },
-  { id: "v_weapons", room: "weapons", x: sx(1312), y: sx(118), links: ["v_nav_n"] },
+  { id: "v_nav_n", room: "navigation", x: sx(1524), y: sx(332), links: ["v_weapons"] },
+  { id: "v_weapons", room: "weapons", x: sx(1272), y: sx(118), links: ["v_nav_n"] },
   // Loop 6: Nav (S) <-> Shields
-  { id: "v_nav_s", room: "navigation", x: sx(1552), y: sx(436), links: ["v_shields"] },
-  { id: "v_shields", room: "shields", x: sx(1284), y: sx(706), links: ["v_nav_s"] },
+  { id: "v_nav_s", room: "navigation", x: sx(1524), y: sx(444), links: ["v_shields"] },
+  { id: "v_shields", room: "shields", x: sx(1290), y: sx(718), links: ["v_nav_s"] },
 ];
 
 // 4 Hallway Security Cameras
@@ -155,31 +155,55 @@ const SKELD_CAMERAS = [
   { id: "cam_e", label: "East Hall (Nav)", x: sx(1366), y: sx(398) },
 ];
 
-// 22 interactive task stations mapped to skeld.png
+// All official The Skeld task stations mapped to skeld.png
 const SKELD_TASKS = [
-  // Common
+  // Common (2) — Fix Wiring chains 3 random panels in wiki order:
+  // Electrical -> Storage -> Admin -> Navigation -> Cafeteria -> Security
   { id: "swipe_card", title: "Swipe Card", kind: "common", room: "admin", x: sx(1182), y: sx(542) },
-  { id: "wire_elec", title: "Fix Wiring (1/3)", kind: "common", room: "electrical", x: sx(664), y: sx(512) },
-  { id: "wire_stor", title: "Fix Wiring (2/3)", kind: "stage", room: "storage", x: sx(884), y: sx(556) },
-  { id: "wire_cafe", title: "Fix Wiring (3/3)", kind: "stage", room: "cafeteria", x: sx(786), y: sx(112) },
+  { id: "wire_elec", title: "Fix Wiring", kind: "common", room: "electrical", x: sx(664), y: sx(512) },
+  { id: "wire_stor", title: "Fix Wiring", kind: "stage", room: "storage", x: sx(884), y: sx(556) },
+  { id: "wire_admin", title: "Fix Wiring", kind: "stage", room: "admin", x: sx(1092), y: sx(492) },
+  { id: "wire_nav", title: "Fix Wiring", kind: "stage", room: "navigation", x: sx(1548), y: sx(398) },
+  { id: "wire_cafe", title: "Fix Wiring", kind: "stage", room: "cafeteria", x: sx(786), y: sx(112) },
+  { id: "wire_sec", title: "Fix Wiring", kind: "stage", room: "security", x: sx(490), y: sx(420) },
 
-  // Short
+  // Short (10 on wiki: Calibrate, Chart Course, Clean O2, Clean Vent, Clear Asteroids,
+  // Divert Power, Prime Shields, Stabilize Steering, Unlock Manifolds, Upload Data)
   { id: "calibrate_dist", title: "Calibrate Distributor", kind: "short", room: "electrical", x: sx(742), y: sx(518) },
   { id: "chart_course", title: "Chart Course", kind: "short", room: "navigation", x: sx(1608), y: sx(378) },
   { id: "clean_o2", title: "Clean O2 Filter", kind: "short", room: "o2", x: sx(1190), y: sx(336) },
-  { id: "clean_vent", title: "Clean Vent", kind: "short", room: "medbay", x: sx(600), y: sx(418) },
+  { id: "clean_vent", title: "Clean Vent", kind: "short", room: "medbay", x: sx(599), y: sx(386) },
   { id: "clear_asteroids", title: "Clear Asteroids", kind: "short", room: "weapons", x: sx(1306), y: sx(184), visual: true },
-  { id: "divert_power", title: "Divert Power to Nav", kind: "short", room: "electrical", x: sx(706), y: sx(518) },
-  { id: "accept_power", title: "Accept Diverted Power (Nav)", kind: "stage", room: "navigation", x: sx(1558), y: sx(350) },
   { id: "prime_shields", title: "Prime Shields", kind: "short", room: "shields", x: sx(1272), y: sx(676), visual: true },
   { id: "stabilize_steer", title: "Stabilize Steering", kind: "short", room: "navigation", x: sx(1608), y: sx(420) },
   { id: "unlock_manifolds", title: "Unlock Manifolds", kind: "short", room: "reactor", x: sx(212), y: sx(316) },
-  { id: "download_data", title: "Download Data (Cafeteria)", kind: "long", room: "cafeteria", x: sx(1072), y: sx(78) },
+
+  // Divert Power (Short): Electrical -> random 1 of 8 Accept Diverted Power rooms
+  { id: "divert_power", title: "Divert Power", kind: "short", room: "electrical", x: sx(706), y: sx(518) },
+  { id: "accept_power_comms", title: "Accept Diverted Power", kind: "stage", room: "communications", x: sx(1168), y: sx(812) },
+  { id: "accept_power_lower", title: "Accept Diverted Power", kind: "stage", room: "lower_engine", x: sx(320), y: sx(620) },
+  { id: "accept_power_nav", title: "Accept Diverted Power", kind: "stage", room: "navigation", x: sx(1558), y: sx(350) },
+  { id: "accept_power_o2", title: "Accept Diverted Power", kind: "stage", room: "o2", x: sx(1148), y: sx(368) },
+  { id: "accept_power_sec", title: "Accept Diverted Power", kind: "stage", room: "security", x: sx(526), y: sx(412) },
+  { id: "accept_power_shields", title: "Accept Diverted Power", kind: "stage", room: "shields", x: sx(1322), y: sx(620) },
+  { id: "accept_power_upper", title: "Accept Diverted Power", kind: "stage", room: "upper_engine", x: sx(320), y: sx(184) },
+  { id: "accept_power_weapons", title: "Accept Diverted Power", kind: "stage", room: "weapons", x: sx(1348), y: sx(146) },
+
+  // Download / Upload Data (Short on Skeld): random 1 of 5 download rooms -> Admin upload
+  { id: "download_data", title: "Download Data", kind: "short", room: "cafeteria", x: sx(1072), y: sx(78) },
+  { id: "download_comms", title: "Download Data", kind: "stage", room: "communications", x: sx(1082), y: sx(812) },
+  { id: "download_elec", title: "Download Data", kind: "stage", room: "electrical", x: sx(764), y: sx(534) },
+  { id: "download_nav", title: "Download Data", kind: "stage", room: "navigation", x: sx(1564), y: sx(368) },
+  { id: "download_weapons", title: "Download Data", kind: "stage", room: "weapons", x: sx(1352), y: sx(166) },
   { id: "upload_data", title: "Upload Data (Admin)", kind: "stage", room: "admin", x: sx(1092), y: sx(492) },
 
-  // Long
-  { id: "align_engine", title: "Align Engine Output", kind: "long", room: "upper_engine", x: sx(368), y: sx(270) },
-  { id: "empty_garbage", title: "Empty Garbage", kind: "long", room: "storage", x: sx(972), y: sx(814), visual: true },
+  // Long (6 on wiki: Align Engine, Empty Garbage/Chute, Fuel Engines, Inspect Sample, Start Reactor, Submit Scan)
+  { id: "align_engine", title: "Align Engine (1/2): Upper", kind: "long", room: "upper_engine", x: sx(368), y: sx(270) },
+  { id: "align_engine_lower", title: "Align Engine (2/2): Lower", kind: "stage", room: "lower_engine", x: sx(368), y: sx(582) },
+  { id: "empty_garbage_cafe", title: "Empty Garbage (1/2): Cafeteria", kind: "long", room: "cafeteria", x: sx(1122), y: sx(98) },
+  { id: "empty_garbage", title: "Empty Garbage (2/2): Storage", kind: "stage", room: "storage", x: sx(972), y: sx(814), visual: true },
+  { id: "empty_chute_o2", title: "Empty Chute (1/2): O2", kind: "long", room: "o2", x: sx(1196), y: sx(312) },
+  { id: "empty_chute_storage", title: "Empty Chute (2/2): Storage", kind: "stage", room: "storage", x: sx(972), y: sx(814), visual: true },
   { id: "fuel_storage_1", title: "Fuel Engines (1/4): Storage", kind: "long", room: "storage", x: sx(952), y: sx(764) },
   { id: "fuel_lower", title: "Fuel Engines (2/4): Lower Engine", kind: "stage", room: "lower_engine", x: sx(368), y: sx(582) },
   { id: "fuel_storage_2", title: "Fuel Engines (3/4): Storage", kind: "stage", room: "storage", x: sx(952), y: sx(764) },

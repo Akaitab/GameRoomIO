@@ -18,7 +18,7 @@ import {
 } from "./config.js";
 import { LOBBY_MAP, SKELD_MAP, SKELD_ROOMS } from "./skeld-map.js";
 import { getActiveWallSegments, stepPosition } from "./rules.js";
-import { drawCharacterPreview, drawMinimap, drawWorld } from "./renderer.js";
+import { drawCharacterPreview, drawCrewmate, drawMinimap, drawWorld } from "./renderer.js";
 import { renderSabotageFix, renderTaskMiniGame } from "./tasks-ui.js";
 
 const DRESS_STORAGE_KEY = "gameroomio_amongus_dress_v1";
@@ -51,6 +51,45 @@ function activeMapFor(state) {
   return state && state.phase !== "lobby" ? SKELD_MAP : LOBBY_MAP;
 }
 
+const BLUEPRINT_ROOMS = {
+  cafeteria:      { label: "Cafeteria",      x: 53.5, y: 23.0 },
+  upper_engine:   { label: "Upper Engine",   x: 15.0, y: 24.0 },
+  lower_engine:   { label: "Lower Engine",   x: 15.0, y: 74.0 },
+  reactor:        { label: "Reactor",        x: 5.5,  y: 48.0 },
+  security:       { label: "Security",       x: 24.5, y: 47.0 },
+  medbay:         { label: "MedBay",         x: 35.5, y: 40.5 },
+  electrical:     { label: "Electrical",     x: 36.0, y: 66.5 },
+  storage:        { label: "Storage",        x: 50.5, y: 80.5 },
+  admin:          { label: "Admin",          x: 65.5, y: 61.5 },
+  o2:             { label: "O2",             x: 69.5, y: 41.5 },
+  weapons:        { label: "Weapons",        x: 76.5, y: 21.0 },
+  navigation:     { label: "Navigation",     x: 94.5, y: 46.0 },
+  shields:        { label: "Shields",        x: 76.5, y: 78.0 },
+  communications: { label: "Comms",          x: 64.5, y: 90.0 },
+};
+
+function worldToBlueprintPct(wx, wy) {
+  // Find nearest room in SKELD_MAP and map offset smoothly to blueprint coords
+  let bestRoom = null;
+  let bestDist = Infinity;
+  for (const r of SKELD_MAP.rooms) {
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    const inside = wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h;
+    const d = inside ? 0 : Math.hypot(wx - cx, wy - cy);
+    if (d < bestDist) { bestDist = d; bestRoom = r; }
+  }
+  if (bestRoom && BLUEPRINT_ROOMS[bestRoom.id]) {
+    const bp = BLUEPRINT_ROOMS[bestRoom.id];
+    const cx = bestRoom.x + bestRoom.w / 2;
+    const cy = bestRoom.y + bestRoom.h / 2;
+    const ox = Math.max(-1, Math.min(1, (wx - cx) / Math.max(1, bestRoom.w * 0.6))) * 3.5;
+    const oy = Math.max(-1, Math.min(1, (wy - cy) / Math.max(1, bestRoom.h * 0.6))) * 3.5;
+    return { x: bp.x + ox, y: bp.y + oy };
+  }
+  return { x: (wx / SKELD_MAP.width) * 100, y: (wy / SKELD_MAP.height) * 100 };
+}
+
 export const amongUsUI = {
   _root: null,
   _canvas: null,
@@ -71,6 +110,9 @@ export const amongUsUI = {
   _testDrawerOpen: false,
   _appliedSavedDress: false,
   _lastPhase: null,
+  _ejectRafId: null,
+  _ejectStartAt: 0,
+  _ejectKey: null,
   _refs: {},
 
   mount(container, api) {
@@ -78,6 +120,9 @@ export const amongUsUI = {
     this._api = api;
     this._appliedSavedDress = false;
     this._lastPhase = null;
+    if (typeof document !== "undefined" && document.body) {
+      document.body.classList.add("au-active");
+    }
 
     const root = el("div", "au-root");
     const canvas = el("canvas", "au-canvas");
@@ -174,6 +219,7 @@ export const amongUsUI = {
       return b;
     };
     const abilityBtn = mkBtn("ABILITY", "au-btn-accent au-hidden", () => this._onAbility());
+    const appearBtn = mkBtn("APPEAR", "au-btn-accent au-hidden", () => this._send("ability_vanish", { mode: "appear" }));
     const sabBtn = mkBtn("SABOTAGE", "au-btn-warn au-hidden", () => this._toggleModal("sab_pick"));
     const ventBtn = mkBtn("VENT", "au-hidden", () => this._onVent());
     const killBtn = mkBtn("KILL", "au-btn-danger au-hidden", () => this._onKill());
@@ -181,7 +227,7 @@ export const amongUsUI = {
     const useBtn = mkBtn("USE", "au-btn-accent", () => this._tryInteract());
     useBtn.disabled = true;
 
-    actionBtns.append(abilityBtn, sabBtn, ventBtn, killBtn, reportBtn, useBtn);
+    actionBtns.append(appearBtn, abilityBtn, sabBtn, ventBtn, killBtn, reportBtn, useBtn);
     hudBottom.append(joystick, actionBtns);
     root.appendChild(hudBottom);
 
@@ -201,7 +247,7 @@ export const amongUsUI = {
       testPickerWrap, roleSelect, rulesBtn, dressBtn, mapBtn,
       testToggleBtn, startBtn, returnLobbyBtn,
       taskList, sabBanner, testDrawer, ventBar,
-      abilityBtn, sabBtn, ventBtn, killBtn, reportBtn, useBtn,
+      appearBtn, abilityBtn, sabBtn, ventBtn, killBtn, reportBtn, useBtn,
       modalBackdrop,
     };
 
@@ -215,6 +261,9 @@ export const amongUsUI = {
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) {
         this._keys.add(k);
         if (k.startsWith("arrow")) e.preventDefault();
+      } else if (e.code === "Space" || k === " ") {
+        e.preventDefault();
+        this._trySpaceUse();
       } else if (k === "e") this._tryInteract();
       else if (k === "r") this._onReport();
       else if (k === "q") this._onKill();
@@ -372,6 +421,12 @@ export const amongUsUI = {
   unmount() {
     if (this._rafId) window.cancelAnimationFrame(this._rafId);
     this._rafId = null;
+    if (this._ejectRafId) window.cancelAnimationFrame(this._ejectRafId);
+    this._ejectRafId = null;
+    this._ejectKey = null;
+    if (typeof document !== "undefined" && document.body) {
+      document.body.classList.remove("au-active");
+    }
     if (this._keyDownHandler) window.removeEventListener("keydown", this._keyDownHandler);
     if (this._keyUpHandler) window.removeEventListener("keyup", this._keyUpHandler);
     if (this._resizeHandler) window.removeEventListener("resize", this._resizeHandler);
@@ -515,10 +570,22 @@ export const amongUsUI = {
     }
     if (state.phase !== "playing") return null;
 
-    // Tasks assigned to viewer
-    const myTaskIds = new Set((state.tasks || []).filter((t) => !t.done).map((t) => t.id));
-    for (const t of map.tasks || []) {
-      if (myTaskIds.has(t.id)) consider(t, 76, "task");
+    // Tasks assigned to viewer (Impostors cannot open or do tasks; Fake Tasks list stays in HUD)
+    const isImp = IMPOSTOR_ROLES.includes(you.role);
+    if (!isImp) {
+      const pendingById = new Map((state.tasks || []).filter((t) => !t.done).map((t) => [t.id, t]));
+      for (const t of map.tasks || []) {
+        const assigned = pendingById.get(t.id);
+        if (!assigned) continue;
+        if (t.id === "clean_vent" && assigned.ventId) {
+          const vDef = SKELD_MAP.vents.find((v) => v.id === assigned.ventId);
+          if (vDef) {
+            consider({ ...t, x: vDef.x, y: vDef.y, ventId: vDef.id }, 76, "task");
+            continue;
+          }
+        }
+        consider(t, 76, "task");
+      }
     }
     // Stations (emergency, cams, admin, sabotage fix)
     for (const st of map.stations || []) {
@@ -548,32 +615,43 @@ export const amongUsUI = {
     this._refs.ventBtn.classList.toggle("au-hidden", !(isPlaying && you && you.alive && (isImp || myRole === "engineer")));
     this._refs.reportBtn.classList.toggle("au-hidden", !(isPlaying && you && you.alive));
 
+    const isPhantomVanished = myRole === "phantom" && Boolean(you && you.invisible);
     const hasAbility = isPlaying && you && ["scientist", "tracker", "guardian_angel", "shapeshifter", "phantom"].includes(myRole);
     this._refs.abilityBtn.classList.toggle("au-hidden", !hasAbility);
+    this._refs.appearBtn.classList.toggle("au-hidden", !(isPlaying && isPhantomVanished));
 
     if (isPlaying && you) {
-      // Kill range check + cooldown label
+      // Kill range check + cooldown label (Phantom cannot kill while invisible)
       const killRange = KILL_DISTANCES[state.settings.killDistance] || 92;
       const hasTarget = state.players.some(
         (p) => p.alive && p.id !== you.id && !p.isImpostorTeam && p.x !== null && Math.hypot(p.x - selfPos.x, p.y - selfPos.y) <= killRange + 14,
       );
       const kcd = Math.ceil((you.killCdMs || 0) / 1000);
-      this._refs.killBtn.disabled = kcd > 0 || !hasTarget || Boolean(you.ventId);
+      this._refs.killBtn.disabled = kcd > 0 || !hasTarget || Boolean(you.ventId) || isPhantomVanished;
       this._refs.killBtn.textContent = kcd > 0 ? `KILL (${kcd}s)` : "KILL";
 
       // Report check
       const hasBody = (state.bodies || []).some((b) => Math.hypot(b.x - selfPos.x, b.y - selfPos.y) <= 115);
       this._refs.reportBtn.disabled = !hasBody;
 
-      // Vent check
-      const nearVent = SKELD_MAP.vents.some((v) => Math.hypot(v.x - selfPos.x, v.y - selfPos.y) <= 72);
+      // Vent check (blocked if player has unfinished Clean Vent on that vent)
+      const cleanVentTask = (state.tasks || []).find((t) => t.id === "clean_vent" && !t.done && t.ventId);
+      const nearVentObj = SKELD_MAP.vents.find((v) => Math.hypot(v.x - selfPos.x, v.y - selfPos.y) <= 72);
+      const ventBlocked = Boolean(nearVentObj && cleanVentTask && cleanVentTask.ventId === nearVentObj.id);
       const vcd = Math.ceil((you.ventCdMs || 0) / 1000);
-      this._refs.ventBtn.disabled = !you.ventId && (!nearVent || vcd > 0);
+      this._refs.ventBtn.disabled = !you.ventId && (!nearVentObj || vcd > 0 || ventBlocked);
       this._refs.ventBtn.textContent = you.ventId ? "EXIT VENT" : vcd > 0 ? `VENT (${vcd}s)` : "VENT";
 
-      // Ability label
+      // Ability label & Phantom VANISH cooldown
       const labels = { scientist: "VITALS", tracker: "TRACK", guardian_angel: "SHIELD", shapeshifter: "SHIFT", phantom: "VANISH" };
-      this._refs.abilityBtn.textContent = labels[myRole] || "ABILITY";
+      if (myRole === "phantom") {
+        const vanCd = Math.ceil((you.vanishCdMs || 0) / 1000);
+        this._refs.abilityBtn.disabled = isPhantomVanished || vanCd > 0;
+        this._refs.abilityBtn.textContent = vanCd > 0 && !isPhantomVanished ? `VANISH (${vanCd}s)` : "VANISH";
+      } else {
+        this._refs.abilityBtn.disabled = false;
+        this._refs.abilityBtn.textContent = labels[myRole] || "ABILITY";
+      }
     }
   },
 
@@ -587,6 +665,7 @@ export const amongUsUI = {
     if (!near) return;
 
     if (near.interactKind === "task") {
+      if (IMPOSTOR_ROLES.includes(you.role)) return;
       this._send("task_start", { taskId: near.id });
       this._openModal = "task";
       this._modalPayload = near;
@@ -594,7 +673,7 @@ export const amongUsUI = {
       renderTaskMiniGame(
         this._refs.modalBackdrop,
         near,
-        (taskId) => { this._send("task_complete", { taskId }); this._closeModal(); },
+        (taskId) => { this._send("task_complete", { taskId }); this._closeModal(true); },
         () => this._closeModal(),
         { color: you.color, hat: you.hat, outfit: you.outfit, name: you.name },
       );
@@ -603,9 +682,9 @@ export const amongUsUI = {
 
     if (near.type === "rules_laptop") this._toggleModal("settings");
     else if (near.type === "dress_area") this._toggleModal("dress");
-    else if (near.type === "emergency") this._send("emergency", {});
+    else if (near.type === "emergency") this._toggleModal("emergency_confirm");
     else if (near.type === "cameras") { this._send("watch_cams", { active: true }); this._toggleModal("cams"); }
-    else if (near.type === "admin") this._toggleModal("admin");
+    else if (near.type === "admin") { this._send("watch_admin", { active: true }); this._toggleModal("admin"); }
     else if (near.type && near.type.startsWith("fix_") && this._state.sabotage) {
       this._openModal = "sab_fix";
       this._refs.modalBackdrop.classList.remove("au-hidden");
@@ -638,6 +717,50 @@ export const amongUsUI = {
     if (body) this._send("report", { bodyId: body.id });
   },
 
+  _trySpaceUse() {
+    if (!this._state) return;
+    if (this._openModal) {
+      if (this._openModal === "emergency_confirm") return;
+      return;
+    }
+    const state = this._state;
+    const map = activeMapFor(state);
+    const you = state.players.find((p) => p.id === state.youId);
+    const selfPos = this._predPos.get(state.youId);
+    if (!you || !selfPos) return;
+
+    if (state.phase === "lobby") {
+      this._tryInteract();
+      return;
+    }
+    if (state.phase !== "playing") return;
+
+    const myRole = you.role || "crewmate";
+    const canVent = you.alive && (IMPOSTOR_ROLES.includes(myRole) || myRole === "engineer");
+
+    // Inside a vent? Space exits vent.
+    if (you.ventId) {
+      this._send("vent_exit", {});
+      return;
+    }
+
+    // Near a task (non-impostors), Emergency button, Cameras, Admin, or Sabotage fix?
+    const near = this._findNearestInteractable(map, state, you, selfPos);
+    if (near) {
+      this._tryInteract();
+      return;
+    }
+
+    // Near a vent (Impostors & Engineers ONLY)? Space enters vent.
+    if (canVent) {
+      const cleanVentTask = (state.tasks || []).find((t) => t.id === "clean_vent" && !t.done && t.ventId);
+      const nearVentObj = SKELD_MAP.vents.find((v) => Math.hypot(v.x - selfPos.x, v.y - selfPos.y) <= 72);
+      const ventBlocked = Boolean(nearVentObj && cleanVentTask && cleanVentTask.ventId === nearVentObj.id);
+      const vcd = Math.ceil((you.ventCdMs || 0) / 1000);
+      if (nearVentObj && !ventBlocked && vcd <= 0) this._send("vent_enter", {});
+    }
+  },
+
   _onVent() {
     const you = this._state.players.find((p) => p.id === this._state.youId);
     if (!you) return;
@@ -652,7 +775,7 @@ export const amongUsUI = {
       this._send("ability_vitals", { active: true });
       this._toggleModal("vitals");
     } else if (you.role === "phantom") {
-      this._send("ability_vanish", {});
+      this._send("ability_vanish", { mode: "vanish" });
     } else {
       this._toggleModal("ability");
     }
@@ -757,40 +880,136 @@ export const amongUsUI = {
     else if (which === "map") this._renderMapModal();
     else if (which === "vitals") this._renderVitalsModal();
     else if (which === "ability") this._renderAbilityModal();
+    else if (which === "emergency_confirm") this._renderEmergencyConfirmModal();
   },
 
-  _closeModal() {
+  _closeModal(completed = false) {
+    if (this._ejectRafId) { window.cancelAnimationFrame(this._ejectRafId); this._ejectRafId = null; }
+    this._ejectKey = null;
+    if (!completed && this._openModal === "task") this._send("task_cancel", {});
     if (this._openModal === "cams") this._send("watch_cams", { active: false });
+    if (this._openModal === "admin") this._send("watch_admin", { active: false });
     if (this._openModal === "vitals") this._send("ability_vitals", { active: false });
     this._openModal = null;
     this._refs.modalBackdrop.classList.add("au-hidden");
     this._refs.modalBackdrop.textContent = "";
   },
 
-  _renderSabPickModal() {
+  _renderEmergencyConfirmModal() {
+    const state = this._state;
+    const you = state.players.find((p) => p.id === state.youId);
     const bd = this._refs.modalBackdrop;
     bd.textContent = "";
     const modal = el("div", "au-modal au-task-modal");
     const h = el("div", "au-modal-header");
-    h.appendChild(el("h3", "au-modal-title", "Trigger Sabotage"));
+    h.appendChild(el("h3", "au-modal-title", "Emergency Meeting"));
+    const c = el("button", "au-btn", "Close");
+    c.type = "button";
+    c.addEventListener("click", () => this._closeModal());
+    h.appendChild(c);
+    modal.appendChild(h);
+
+    const body = el("div", "au-modal-body au-task-body");
+    const left = you ? (you.emergencyLeft ?? state.settings.emergencyMeetings ?? 0) : 0;
+    const cdSec = Math.ceil(Math.max(0, (state.emergencyCdMs || 0)) / 1000);
+    const sabActive = Boolean(state.sabotage);
+    const canCall = Boolean(you && you.alive && left > 0 && cdSec <= 0 && !sabActive);
+
+    const icon = el("div", "au-emerg-icon", "🚨");
+    body.appendChild(icon);
+    const info = sabActive
+      ? "Cannot call a meeting during an active sabotage!"
+      : !you || !you.alive
+        ? "Ghosts cannot call an emergency meeting."
+        : left <= 0
+          ? "You have no emergency meetings left."
+          : cdSec > 0
+            ? `Emergency button is cooling down (${cdSec}s remaining).`
+            : `Meetings remaining: ${left}`;
+    body.appendChild(el("p", "au-task-hint", info));
+
+    const callBtn = el("button", "au-btn au-btn-danger au-emerg-call-btn", "CALL EMERGENCY MEETING");
+    callBtn.type = "button";
+    callBtn.disabled = !canCall;
+    callBtn.addEventListener("click", () => {
+      this._send("emergency", {});
+      this._closeModal();
+    });
+    const cancelBtn = el("button", "au-btn", "Cancel");
+    cancelBtn.type = "button";
+    cancelBtn.addEventListener("click", () => this._closeModal());
+
+    const row = el("div", "au-emerg-actions");
+    row.append(callBtn, cancelBtn);
+    body.appendChild(row);
+    modal.appendChild(body);
+    bd.appendChild(modal);
+  },
+
+  _renderSabPickModal() {
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
+    const modal = el("div", "au-modal au-map-modal");
+    const h = el("div", "au-modal-header au-sab-modal-header");
+    h.appendChild(el("h3", "au-modal-title", "Sabotage Map"));
     const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
     h.appendChild(c); modal.appendChild(h);
+
     const body = el("div", "au-modal-body");
-    for (const [type, label] of [["reactor", "Reactor Meltdown (30s)"], ["o2", "O2 Depletion (30s)"], ["lights", "Fix Lights"], ["comms", "Sabotage Comms"]]) {
-      const b = el("button", "au-btn au-btn-danger", label);
-      b.type = "button";
-      b.addEventListener("click", () => { this._send("sabotage", { type }); this._closeModal(); });
-      body.appendChild(b);
+    body.appendChild(el("p", "au-task-hint", "Click a system icon to trigger sabotage, or 🔒 to lock room doors for 10s."));
+
+    const wrap = el("div", "au-bp-wrap");
+    const img = el("img", "au-bp-img");
+    img.src = "./games/amongus/assets/skeld-blueprint-red.png";
+    img.alt = "Sabotage Map";
+    wrap.appendChild(img);
+
+    // Subtle room labels
+    for (const [id, rm] of Object.entries(BLUEPRINT_ROOMS)) {
+      const lbl = el("span", "au-bp-room-label", rm.label);
+      lbl.style.left = `${rm.x}%`;
+      lbl.style.top = `${rm.y}%`;
+      wrap.appendChild(lbl);
     }
-    body.appendChild(el("div", "au-role-section-title", "Close Doors (10s)"));
-    const dg = el("div", "au-chip-grid");
-    for (const rm of ["cafeteria", "upper_engine", "lower_engine", "medbay", "security", "electrical", "storage"]) {
-      const b = el("button", "au-chip", rm.replace("_", " "));
+
+    // 4 System Sabotage Buttons placed accurately on the red map
+    const sysBtns = [
+      { type: "reactor", icon: "☢", label: "Reactor", x: 5.5, y: 48.0 },
+      { type: "o2",      icon: "💨", label: "O2",      x: 69.5, y: 41.5 },
+      { type: "lights",  icon: "⚡", label: "Lights",  x: 36.0, y: 65.5 },
+      { type: "comms",   icon: "📡", label: "Comms",   x: 64.5, y: 90.0 },
+    ];
+    for (const sb of sysBtns) {
+      const b = el("button", "au-sab-map-btn", `${sb.icon}`);
       b.type = "button";
-      b.addEventListener("click", () => { this._send("sabotage", { type: "doors", room: rm }); this._closeModal(); });
-      dg.appendChild(b);
+      b.title = `Sabotage ${sb.label}`;
+      b.style.left = `${sb.x}%`;
+      b.style.top = `${sb.y}%`;
+      b.addEventListener("click", () => { this._send("sabotage", { type: sb.type }); this._closeModal(); });
+      wrap.appendChild(b);
     }
-    body.appendChild(dg);
+
+    // 7 Door Sabotage Buttons placed on the exact rooms
+    const doorBtns = [
+      { room: "cafeteria",    x: 53.5, y: 35.5 },
+      { room: "upper_engine", x: 15.0, y: 14.5 },
+      { room: "lower_engine", x: 15.0, y: 83.5 },
+      { room: "security",     x: 24.5, y: 39.0 },
+      { room: "medbay",       x: 35.5, y: 31.5 },
+      { room: "electrical",   x: 36.0, y: 76.5 },
+      { room: "storage",      x: 50.5, y: 68.5 },
+    ];
+    for (const db of doorBtns) {
+      const b = el("button", "au-sab-door-btn", "🔒");
+      b.type = "button";
+      b.title = `Close ${db.room.replace("_", " ")} doors`;
+      b.style.left = `${db.x}%`;
+      b.style.top = `${db.y}%`;
+      b.addEventListener("click", () => { this._send("sabotage", { type: "doors", room: db.room }); this._closeModal(); });
+      wrap.appendChild(b);
+    }
+
+    body.appendChild(wrap);
     modal.appendChild(body);
     bd.appendChild(modal);
   },
@@ -804,15 +1023,31 @@ export const amongUsUI = {
     const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
     h.appendChild(c); modal.appendChild(h);
     const body = el("div", "au-modal-body");
-    const grid = el("div", "au-admin-grid");
-    for (const rm of SKELD_ROOMS) {
-      const count = (this._state.adminCounts && this._state.adminCounts[rm.id]) || 0;
-      const cell = el("div", "au-admin-cell");
-      cell.appendChild(el("div", "", rm.name));
-      cell.appendChild(el("div", "au-admin-dots", count > 0 ? "●".repeat(count) : "—"));
-      grid.appendChild(cell);
+    if (this._state.sabotage && this._state.sabotage.type === "comms") {
+      body.appendChild(el("div", "au-sab-comms-msg", "Comms Sabotaged — Admin Map offline."));
+    } else {
+      const grid = el("div", "au-admin-grid");
+      for (const rm of SKELD_ROOMS) {
+        const dotColors = (this._state.adminDots && this._state.adminDots[rm.id]) || [];
+        const cell = el("div", "au-admin-cell");
+        cell.appendChild(el("div", "", rm.name));
+        const dotsWrap = el("div", "au-admin-dots");
+        if (dotColors.length === 0) {
+          dotsWrap.textContent = "—";
+        } else {
+          for (const cid of dotColors) {
+            const col = COLORS.find((x) => x.id === cid) || COLORS[0];
+            const dot = el("span", "au-admin-dot");
+            dot.style.background = col.main;
+            dot.title = col.name || cid;
+            dotsWrap.appendChild(dot);
+          }
+        }
+        cell.appendChild(dotsWrap);
+        grid.appendChild(cell);
+      }
+      body.appendChild(grid);
     }
-    body.appendChild(grid);
     modal.appendChild(body);
     bd.appendChild(modal);
   },
@@ -826,6 +1061,12 @@ export const amongUsUI = {
     const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
     h.appendChild(c); modal.appendChild(h);
     const body = el("div", "au-modal-body");
+    if (this._state.sabotage && this._state.sabotage.type === "comms") {
+      body.appendChild(el("div", "au-sab-comms-msg", "Comms Sabotaged — Cameras offline."));
+      modal.appendChild(body);
+      bd.appendChild(modal);
+      return;
+    }
     const grid = el("div", "au-cam-grid");
     for (const cam of SKELD_MAP.cameras) {
       const card = el("div", "au-cam-card");
@@ -842,17 +1083,80 @@ export const amongUsUI = {
   },
 
   _renderMapModal() {
+    const state = this._state;
+    const you = state.players.find((p) => p.id === state.youId);
+    const isImp = you && IMPOSTOR_ROLES.includes(you.role);
     const bd = this._refs.modalBackdrop;
     bd.textContent = "";
-    const modal = el("div", "au-modal");
+    const modal = el("div", "au-modal au-map-modal");
     const h = el("div", "au-modal-header");
-    h.appendChild(el("h3", "au-modal-title", "The Skeld Map (Yellow = Tasks, Green = You)"));
+    h.appendChild(el("h3", "au-modal-title", isImp ? "The Skeld Map" : "The Skeld Map ( ! = Remaining Tasks )"));
     const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
     h.appendChild(c); modal.appendChild(h);
+
     const body = el("div", "au-modal-body");
-    const cv = el("canvas"); cv.width = 640; cv.height = 352; cv.style.width = "100%"; cv.style.borderRadius = "8px";
-    drawMinimap(cv, SKELD_MAP, this._state, this._predPos.get(this._state.youId));
-    body.appendChild(cv);
+    const wrap = el("div", "au-bp-wrap");
+    const img = el("img", "au-bp-img");
+    img.src = "./games/amongus/assets/skeld-blueprint-blue.png";
+    img.alt = "The Skeld Map";
+    wrap.appendChild(img);
+
+    // Subtle room labels
+    for (const [id, rm] of Object.entries(BLUEPRINT_ROOMS)) {
+      const lbl = el("span", "au-bp-room-label", rm.label);
+      lbl.style.left = `${rm.x}%`;
+      lbl.style.top = `${rm.y}%`;
+      wrap.appendChild(lbl);
+    }
+
+    // Yellow "!" pins ONLY for incomplete tasks (completed tasks never shown!)
+    const commsOut = state.sabotage && state.sabotage.type === "comms" && !isImp;
+    if (!commsOut) {
+      const pending = (state.tasks || []).filter((t) => !t.done);
+      const perRoom = {};
+      for (const t of pending) {
+        const def = SKELD_MAP.tasks.find((d) => d.id === t.id);
+        if (!def || !BLUEPRINT_ROOMS[def.room]) continue;
+        perRoom[def.room] = perRoom[def.room] || [];
+        perRoom[def.room].push(def);
+      }
+      for (const [roomId, list] of Object.entries(perRoom)) {
+        const bp = BLUEPRINT_ROOMS[roomId];
+        list.forEach((def, idx) => {
+          const offset = (idx - (list.length - 1) / 2) * 3.8;
+          const pin = el("span", "au-bp-task-pin", "!");
+          pin.title = `${bp.label}: ${def.title}`;
+          pin.style.left = `${bp.x + offset}%`;
+          pin.style.top = `${Math.max(8, bp.y - 5.5)}%`;
+          wrap.appendChild(pin);
+        });
+      }
+    }
+
+    // Tracker live ping pin on the blueprint map
+    if (state.trackPing && state.trackPing.x !== undefined && state.trackPing.y !== undefined) {
+      const tPct = worldToBlueprintPct(state.trackPing.x, state.trackPing.y);
+      const tPin = el("span", "au-bp-track-pin", "◎");
+      tPin.title = `Tracked: ${state.trackPing.name}`;
+      tPin.style.left = `${tPct.x}%`;
+      tPin.style.top = `${tPct.y}%`;
+      wrap.appendChild(tPin);
+    }
+
+    // Player live marker matching their avatar color
+    const selfPos = this._predPos.get(state.youId);
+    if (selfPos && you) {
+      const pPct = worldToBlueprintPct(selfPos.x, selfPos.y);
+      const col = COLORS.find((x) => x.id === you.color) || COLORS[0];
+      const dot = el("span", "au-bp-you-dot");
+      dot.title = `You (${you.name})`;
+      dot.style.left = `${pPct.x}%`;
+      dot.style.top = `${pPct.y}%`;
+      dot.style.background = col.main;
+      wrap.appendChild(dot);
+    }
+
+    body.appendChild(wrap);
     modal.appendChild(body);
     bd.appendChild(modal);
   },
@@ -933,9 +1237,84 @@ export const amongUsUI = {
 
     const body = el("div", "au-modal-body");
     if (state.phase === "meeting_eject") {
-      body.appendChild(el("div", "au-eject-banner", m.ejectText));
+      const ejectKey = `${m.ejectedId || "none"}_${m.ejectText}`;
+      const existingCanvas = bd.querySelector(".au-eject-canvas");
+      if (existingCanvas && this._ejectKey === ejectKey) {
+        return;
+      }
+      this._ejectKey = ejectKey;
+      this._ejectStartAt = performance.now();
+      if (this._ejectRafId) window.cancelAnimationFrame(this._ejectRafId);
+
+      const canvas = el("canvas", "au-eject-canvas");
+      canvas.width = 620;
+      canvas.height = 290;
+      body.appendChild(canvas);
+      const textEl = el("div", "au-eject-banner", "");
+      body.appendChild(textEl);
       modal.appendChild(body);
       bd.appendChild(modal);
+
+      const ejected = m.ejectedId ? state.players.find((p) => p.id === m.ejectedId) : null;
+      const fullText = String(m.ejectText || "No one was ejected.");
+      const stars = Array.from({ length: 90 }, (_, i) => ({
+        x: ((i * 197.3) % 620),
+        y: ((i * 89.7) % 290),
+        r: (i % 3) * 0.7 + 0.8,
+        spd: 12 + (i % 5) * 9,
+      }));
+
+      const drawEject = (nowMs) => {
+        if (!canvas.isConnected) { this._ejectRafId = null; return; }
+        const elapsed = Math.max(0, (nowMs - this._ejectStartAt) / 1000);
+        const ctx = canvas.getContext("2d");
+        const w = canvas.width;
+        const h = canvas.height;
+
+        // Deep space backdrop
+        ctx.fillStyle = "#03060f";
+        ctx.fillRect(0, 0, w, h);
+
+        // Twinkling drifting starfield
+        for (const s of stars) {
+          const sx = (s.x - elapsed * s.spd) % w;
+          const drawX = sx < 0 ? sx + w : sx;
+          const tw = 0.5 + 0.5 * Math.sin(elapsed * 3.5 + s.x);
+          ctx.fillStyle = `rgba(226, 232, 240, ${0.4 + 0.55 * tw})`;
+          ctx.beginPath();
+          ctx.arc(drawX, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Tumbling ejected crewmate flying across space
+        if (ejected) {
+          const progress = Math.min(1, elapsed / 4.8);
+          const px = -55 + progress * (w + 130);
+          const py = h * 0.48 + Math.sin(elapsed * 2.2) * 18;
+          const rot = elapsed * 2.6;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          drawCrewmate(ctx, 0, 0, {
+            scale: 1.55,
+            color: ejected.color,
+            hat: ejected.hat,
+            outfit: ejected.outfit,
+            facing: 1,
+            moving: false,
+            animT: elapsed,
+          });
+          ctx.restore();
+        }
+
+        // Typewriter text reveal
+        const startType = 0.9;
+        const chars = Math.max(0, Math.floor((elapsed - startType) * 26));
+        textEl.textContent = fullText.slice(0, chars);
+
+        this._ejectRafId = window.requestAnimationFrame(drawEject);
+      };
+      this._ejectRafId = window.requestAnimationFrame(drawEject);
       return;
     }
 

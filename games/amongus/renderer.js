@@ -165,33 +165,37 @@ export function drawCrewmate(ctx, x, y, opts = {}) {
 
 export function drawDeadBody(ctx, b, now) {
   const color = getColorById(b.color);
-  let scale = 1;
+  // Viper acid kill: 3 distinct decay stages (0 = slightly dissolved, 1 = very dissolved, 2 = bone only)
+  let stage = -1;
   if (b.acid && b.dissolveAt) {
     const remain = Math.max(0, b.dissolveAt - now);
     const total = Math.max(1, b.dissolveAt - b.createdAt);
-    scale = 0.25 + 0.75 * (remain / total);
+    const frac = 1 - remain / total; // 0 -> 1 over dissolveTime
+    stage = frac < 0.34 ? 0 : frac < 0.68 ? 1 : 2;
   }
   ctx.save();
   ctx.translate(b.x, b.y);
-  ctx.scale(scale, scale);
 
-  // Acid puddle for Viper kills
-  if (b.acid) {
-    ctx.fillStyle = "rgba(132, 204, 22, 0.55)";
-    ctx.beginPath();
-    ctx.ellipse(0, 8, 26, 13, 0, 0, Math.PI * 2);
+  if (stage < 2) {
+    // Lower half body (shrinks/fades during stage 1)
+    ctx.save();
+    if (stage === 0) ctx.globalAlpha = 0.92;
+    else if (stage === 1) { ctx.globalAlpha = 0.58; ctx.scale(0.82, 0.72); }
+    ctx.fillStyle = stage === 1 ? "#6b7280" : color.shadow;
+    ctx.strokeStyle = "#12151c";
+    ctx.lineWidth = 2.4;
+    roundRectPath(ctx, -16, -2, 30, 16, 7);
     ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // Lower half body
-  ctx.fillStyle = color.shadow;
-  ctx.strokeStyle = "#12151c";
-  ctx.lineWidth = 2.4;
-  roundRectPath(ctx, -16, -2, 30, 16, 7);
-  ctx.fill();
-  ctx.stroke();
-
-  // White bone sticking out
+  // White bone (always visible; lies flat alone in final stage 2!)
+  ctx.save();
+  if (stage === 2) {
+    ctx.translate(-2, 4);
+    ctx.rotate(Math.PI * 0.48);
+  }
   ctx.fillStyle = "#f1f5f9";
   ctx.strokeStyle = "#1e293b";
   ctx.lineWidth = 1.8;
@@ -203,6 +207,7 @@ export function drawDeadBody(ctx, b, now) {
   ctx.arc(3, -14, 4, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  ctx.restore();
 
   ctx.restore();
 }
@@ -552,54 +557,62 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
     ctx.strokeRect(d.x, d.y, d.w, d.h);
   }
 
-  // Vents
-  for (const v of map.vents || []) {
-    ctx.save();
-    ctx.fillStyle = "#334155";
-    ctx.strokeStyle = opts.highlightId === v.id ? "#facc15" : "#94a3b8";
-    ctx.lineWidth = opts.highlightId === v.id ? 3 : 2;
-    roundRectPath(ctx, v.x - 18, v.y - 11, 36, 22, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 2.2;
-    for (let sx = -10; sx <= 10; sx += 5) {
-      ctx.beginPath(); ctx.moveTo(v.x + sx, v.y - 7); ctx.lineTo(v.x + sx, v.y + 7); ctx.stroke();
+  // Vents (on Skeld artwork, the metal vent grates are already drawn in skeld.png)
+  if (!isLobby && !bgImg) {
+    for (const v of map.vents || []) {
+      ctx.save();
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = opts.highlightId === v.id ? "#facc15" : "#94a3b8";
+      ctx.lineWidth = opts.highlightId === v.id ? 3 : 2;
+      roundRectPath(ctx, v.x - 18, v.y - 11, 36, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2.2;
+      for (let sx = -10; sx <= 10; sx += 5) {
+        ctx.beginPath(); ctx.moveTo(v.x + sx, v.y - 7); ctx.lineTo(v.x + sx, v.y + 7); ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // Cameras (red blinking light when someone is watching!)
   for (const cam of map.cameras || []) {
     ctx.save();
-    ctx.fillStyle = "#1e293b";
-    roundRectPath(ctx, cam.x - 10, cam.y - 6, 20, 12, 3);
-    ctx.fill();
+    if (!bgImg) {
+      ctx.fillStyle = "#1e293b";
+      roundRectPath(ctx, cam.x - 10, cam.y - 6, 20, 12, 3);
+      ctx.fill();
+    }
     const blink = state.camsActive && Math.floor(animT * 3) % 2 === 0;
-    ctx.fillStyle = blink ? "#ef4444" : "#475569";
-    ctx.beginPath();
-    ctx.arc(cam.x + 6, cam.y, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+    if (blink || !bgImg) {
+      ctx.fillStyle = blink ? "#ef4444" : "#475569";
+      ctx.beginPath();
+      ctx.arc(cam.x + 6, cam.y, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
-  // Task Stations (pulsing yellow highlight if assigned to viewer!)
-  for (const t of map.tasks || []) {
-    const isMine = myTaskIds.has(t.id);
-    const isNear = opts.highlightId === t.id;
-    ctx.save();
-    const pulse = isMine ? 0.65 + 0.35 * Math.sin(animT * 5) : 0.35;
-    ctx.fillStyle = isMine ? `rgba(250, 204, 21, ${pulse * 0.45})` : "rgba(148, 163, 184, 0.22)";
-    ctx.strokeStyle = isNear ? "#ffffff" : isMine ? "#facc15" : "#64748b";
-    ctx.lineWidth = isMine || isNear ? 3 : 1.5;
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, isMine ? 16 : 11, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+  // Task Stations (hidden on Skeld so the real artwork stays clean; shown only in fallback mode)
+  if (!bgImg) {
+    for (const t of map.tasks || []) {
+      const isMine = myTaskIds.has(t.id);
+      const isNear = opts.highlightId === t.id;
+      ctx.save();
+      const pulse = isMine ? 0.65 + 0.35 * Math.sin(animT * 5) : 0.35;
+      ctx.fillStyle = isMine ? `rgba(250, 204, 21, ${pulse * 0.45})` : "rgba(148, 163, 184, 0.22)";
+      ctx.strokeStyle = isNear ? "#ffffff" : isMine ? "#facc15" : "#64748b";
+      ctx.lineWidth = isMine || isNear ? 3 : 1.5;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, isMine ? 16 : 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
-  // Stations (Lobby laptop/wardrobe or Skeld emergency/cams/admin/sabotage)
+  // Stations (circles & labels visible in Dropship Lobby; hidden on Skeld except urgent sabotage alert glow)
   for (const st of map.stations || []) {
     const isNear = opts.highlightId === st.id;
     const isSabMatch =
@@ -608,6 +621,8 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
         (st.type === "fix_comms" && state.sabotage.type === "comms") ||
         (st.type === "fix_reactor" && state.sabotage.type === "reactor") ||
         (st.type === "fix_o2" && state.sabotage.type === "o2"));
+
+    if (!isLobby && bgImg && !isSabMatch) continue;
 
     ctx.save();
     ctx.fillStyle = isSabMatch
@@ -641,13 +656,124 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
     ctx.globalAlpha = 1;
   }
 
-  // Visual task effects
+  // Visual task effects (visible to EVERYONE in real time!)
   for (const ve of state.visualEffects || []) {
-    ctx.strokeStyle = "#22d3ee";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(ve.x, ve.y, 22 + 12 * Math.sin(animT * 10), 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.save();
+    if (ve.type === "submit_scan") {
+      // MedBay Scan: glowing lime-green holographic scanner pad + sweeping rings
+      const glow = 0.55 + 0.35 * Math.sin(animT * 6);
+      const grad = ctx.createRadialGradient(ve.x, ve.y + 4, 4, ve.x, ve.y + 4, 48);
+      grad.addColorStop(0, `rgba(74, 222, 128, ${glow * 0.55})`);
+      grad.addColorStop(1, "rgba(74, 222, 128, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ve.x, ve.y + 4, 48, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = 3;
+      const ringY = ve.y + 18 - ((animT * 42) % 44);
+      ctx.beginPath();
+      ctx.ellipse(ve.x, ringY, 26, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(134, 239, 172, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(ve.x, ve.y + 16, 28, 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (ve.type === "clear_asteroids") {
+      // Weapons: twin laser turrets firing pink/red bolts outward into space!
+      const turretX = ve.x + 250;
+      const turretY = ve.y;
+      const flash = Math.sin(animT * 24) > 0;
+      const bolt1X = turretX + 34 + ((animT * 420) % 210);
+      const bolt2X = turretX + 34 + (((animT * 420) + 105) % 210);
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(bolt1X, turretY - 12);
+      ctx.lineTo(bolt1X + 44, turretY - 12);
+      ctx.moveTo(bolt2X, turretY + 12);
+      ctx.lineTo(bolt2X + 44, turretY + 12);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#ffe4e6";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(bolt1X + 4, turretY - 12);
+      ctx.lineTo(bolt1X + 40, turretY - 12);
+      ctx.moveTo(bolt2X + 4, turretY + 12);
+      ctx.lineTo(bolt2X + 40, turretY + 12);
+      ctx.stroke();
+
+      if (flash) {
+        ctx.fillStyle = "rgba(251, 113, 133, 0.7)";
+        ctx.beginPath();
+        ctx.arc(turretX + 22, turretY - 12, 12, 0, Math.PI * 2);
+        ctx.arc(ve.x, ve.y, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (ve.type === "empty_garbage" || ve.type === "empty_chute_storage") {
+      // Storage Chute: hatch blasting tumbling trash debris into space!
+      const chuteX = ve.x;
+      const chuteY = ve.y + 84;
+      ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
+      ctx.fillRect(chuteX - 30, chuteY - 10, 60, 22);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(chuteX - 30, chuteY - 10, 60, 22);
+
+      const colors = ["#94a3b8", "#4ade80", "#facc15", "#e2e8f0", "#cbd5e1", "#a3e635"];
+      for (let i = 0; i < 12; i++) {
+        const phase = (animT * 1.8 + i * 0.19) % 1;
+        const dx = Math.sin(i * 2.7 + animT * 4) * (18 + phase * 55);
+        const dy = phase * 185;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - phase * 0.85);
+        ctx.translate(chuteX + dx, chuteY + 12 + dy);
+        ctx.rotate(animT * 5 + i);
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.fillRect(-6, -5, 12, 10);
+        ctx.restore();
+      }
+    } else if (ve.type === "prime_shields") {
+      // Shields: bright pulsing golden-white exterior shield lights
+      const pulse = 0.65 + 0.35 * Math.sin(animT * 8);
+      const grad = ctx.createRadialGradient(ve.x, ve.y, 10, ve.x, ve.y, 110);
+      grad.addColorStop(0, `rgba(254, 240, 138, ${pulse * 0.45})`);
+      grad.addColorStop(1, "rgba(254, 240, 138, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ve.x, ve.y, 110, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (ve.type === "phantom_vanish" || ve.type === "phantom_appear") {
+      // Colored Phantom Vanish / Appear puff visible to anyone looking
+      const c = getColorById(ve.color || "purple");
+      const age = Math.max(0, Math.min(1, ((ve.until - (now || Date.now())) / 900)));
+      const rad = ve.type === "phantom_vanish" ? 36 * (1 - age * 0.5) : 14 + age * 26;
+      ctx.globalAlpha = 0.25 + age * 0.65;
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + animT * 4;
+        ctx.fillStyle = i % 2 === 0 ? c.main : "#f8fafc";
+        ctx.beginPath();
+        ctx.arc(ve.x + Math.cos(ang) * rad * 0.55, ve.y + Math.sin(ang) * rad * 0.45, 9 * age + 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = c.main;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(ve.x, ve.y, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(ve.x, ve.y, 22 + 12 * Math.sin(animT * 10), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Dead Bodies
@@ -741,7 +867,7 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
       ctx.fill();
       ctx.restore();
     };
-    if (state.trackPing) drawArrow(state.trackPing.x, state.trackPing.y, "#38bdf8");
+    // Tracker ping is now displayed as a live pin on the blueprint map screen
     for (const a of state.alerts || []) {
       if (a.type === "noisemaker") drawArrow(a.x, a.y, "#ef4444");
     }

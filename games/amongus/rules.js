@@ -40,6 +40,7 @@ export const AMONGUS_EVENTS = Object.freeze([
   "sabotage", // impostor triggers sabotage { type, room? }
   "sabotage_fix", // fix sabotage { type, station?, code? }
   "watch_cams", // toggle security cameras { active }
+  "watch_admin", // toggle admin map { active }
   "ability_vitals", // Scientist toggle vitals { active }
   "ability_track", // Tracker track player { targetId }
   "ability_protect", // Guardian Angel shield { targetId }
@@ -318,6 +319,17 @@ export function assignRoles(players, settings, randomFn = Math.random) {
   return result;
 }
 
+const WIRE_ORDER = ["wire_elec", "wire_stor", "wire_admin", "wire_nav", "wire_cafe", "wire_sec"];
+const DOWNLOAD_STARTS = ["download_data", "download_comms", "download_elec", "download_nav", "download_weapons"];
+const DIVERT_TARGETS = [
+  "accept_power_comms", "accept_power_lower", "accept_power_nav", "accept_power_o2",
+  "accept_power_sec", "accept_power_shields", "accept_power_upper", "accept_power_weapons",
+];
+
+function pickRandom(arr, randomFn) {
+  return arr[Math.floor(randomFn() * arr.length) % arr.length];
+}
+
 function buildPlayerTasks(settings, sharedCommonIds, randomFn) {
   const shortPool = shuffle(SKELD_MAP.tasks.filter((t) => t.kind === "short"), randomFn);
   const longPool = shuffle(SKELD_MAP.tasks.filter((t) => t.kind === "long"), randomFn);
@@ -326,7 +338,26 @@ function buildPlayerTasks(settings, sharedCommonIds, randomFn) {
     ...shortPool.slice(0, settings.shortTasks),
     ...longPool.slice(0, settings.longTasks),
   ];
-  return picked.map((t) => ({ id: t.id, done: false, startedAt: 0 }));
+  return picked.map((t) => {
+    if (t.id === "wire_elec") {
+      const chosenIdxs = shuffle([0, 1, 2, 3, 4, 5], randomFn).slice(0, 3).sort((a, b) => a - b);
+      const chain = chosenIdxs.map((i) => WIRE_ORDER[i]);
+      return { id: chain[0], done: false, startedAt: 0, chain: chain.slice(1) };
+    }
+    if (t.id === "download_data") {
+      const startId = pickRandom(DOWNLOAD_STARTS, randomFn);
+      return { id: startId, done: false, startedAt: 0, chain: ["upload_data"] };
+    }
+    if (t.id === "divert_power") {
+      const targetId = pickRandom(DIVERT_TARGETS, randomFn);
+      return { id: "divert_power", done: false, startedAt: 0, chain: [targetId] };
+    }
+    if (t.id === "clean_vent") {
+      const v = pickRandom(SKELD_MAP.vents, randomFn);
+      return { id: "clean_vent", done: false, startedAt: 0, ventId: v.id };
+    }
+    return { id: t.id, done: false, startedAt: 0 };
+  });
 }
 
 function computeTaskProgress(players) {
@@ -367,6 +398,7 @@ function makeFreshMatchPlayer(p, idx, role, tasks, settings, now) {
     emergencyLeft: settings.emergencyMeetings,
     tasks,
     watchingCams: false,
+    inAdmin: false,
     vitalsActive: false,
     vitalsBattery: settings.scientistBattery,
     vitalsCdUntil: 0,
@@ -555,7 +587,7 @@ function finalizeVotes(state, now) {
     ...state,
     phase: "meeting_eject",
     players: nextPlayers,
-    meeting: { ...m, ejectedId, ejectText, tally: counts, endsAt: now + 3800 },
+    meeting: { ...m, ejectedId, ejectText, tally: counts, endsAt: now + 5200 },
     dirty: true,
   };
 }
@@ -737,6 +769,7 @@ export function reduce(state, event, context = {}) {
     if (state.phase !== "playing") throw new Error("Cannot kill now.");
     if (!actor.alive || !IMPOSTOR_ROLES.includes(actor.role)) throw new Error("Only alive Impostors can kill.");
     if (actor.ventId) throw new Error("Cannot kill from inside a vent.");
+    if (actor.role === "phantom" && (actor.vanishUntil || 0) > now) throw new Error("Cannot kill while invisible. Appear first.");
     if ((actor.killCdUntil || 0) > now) throw new Error("Kill is on cooldown.");
 
     const target = state.players.find((p) => p.id === data.targetId);
@@ -877,17 +910,49 @@ export function reduce(state, event, context = {}) {
   // Tasks (server checks proximity + minimum plausible duration)
   if (event.name === "task_start") {
     if (state.phase !== "playing") throw new Error("Not in match.");
+    if (IMPOSTOR_ROLES.includes(actor.role)) throw new Error("Impostors cannot do tasks.");
     const taskDef = SKELD_MAP.tasks.find((t) => t.id === data.taskId);
     if (!taskDef) throw new Error("Unknown task.");
-    if (Math.hypot(taskDef.x - actor.x, taskDef.y - actor.y) > 95) throw new Error("Move closer to the task.");
+    const taskObj = (actor.tasks || []).find((t) => t.id === data.taskId);
+    let targetX = taskDef.x;
+    let targetY = taskDef.y;
+    let assignedVentId = null;
+    if (data.taskId === "clean_vent" && taskObj && taskObj.ventId) {
+      const vDef = SKELD_MAP.vents.find((v) => v.id === taskObj.ventId);
+      if (vDef) { targetX = vDef.x; targetY = vDef.y; assignedVentId = vDef.id; }
+    }
+    if (Math.hypot(targetX - actor.x, targetY - actor.y) > 95) throw new Error("Move closer to the task.");
+
+    let kickedAny = false;
     const nextPlayers = state.players.map((p) => {
+      if (assignedVentId && p.ventId === assignedVentId) {
+        kickedAny = true;
+        return { ...p, ventId: null, ventUntil: 0 };
+      }
       if (p.id !== actor.id) return p;
       return {
         ...p,
         tasks: (p.tasks || []).map((t) => (t.id === data.taskId ? { ...t, startedAt: now } : t)),
       };
     });
-    return { state: { ...state, players: nextPlayers }, silent: true };
+    let visualEffects = state.visualEffects;
+    let dirty = kickedAny;
+    let bannerText = kickedAny ? "VENT OCCUPIED — PLAYER EJECTED!" : state.bannerText;
+    let bannerUntil = kickedAny ? now + 2200 : state.bannerUntil;
+    if (state.settings.visualTasks && taskDef.visual) {
+      visualEffects = [
+        ...state.visualEffects.filter((v) => !(v.playerId === actor.id && v.type === taskDef.id)),
+        { id: `ve_${actor.id}_${taskDef.id}_${now}`, type: taskDef.id, playerId: actor.id, x: targetX, y: targetY, until: now + 15000 },
+      ];
+      dirty = true;
+    }
+    return { state: { ...state, players: nextPlayers, visualEffects, bannerText, bannerUntil, dirty: dirty || state.dirty }, silent: !dirty };
+  }
+
+  if (event.name === "task_cancel") {
+    const visualEffects = state.visualEffects.filter((v) => v.playerId !== actor.id);
+    if (visualEffects.length === state.visualEffects.length) return { state, silent: true };
+    return { state: { ...state, visualEffects, dirty: true } };
   }
 
   const TASK_CHAINS = {
@@ -895,6 +960,9 @@ export function reduce(state, event, context = {}) {
     wire_stor: "wire_cafe",
     download_data: "upload_data",
     divert_power: "accept_power",
+    align_engine: "align_engine_lower",
+    empty_garbage_cafe: "empty_garbage",
+    empty_chute_o2: "empty_chute_storage",
     fuel_storage_1: "fuel_lower",
     fuel_lower: "fuel_storage_2",
     fuel_storage_2: "fuel_upper",
@@ -904,15 +972,24 @@ export function reduce(state, event, context = {}) {
     if (IMPOSTOR_ROLES.includes(actor.role)) throw new Error("Impostors cannot complete tasks.");
     const taskDef = SKELD_MAP.tasks.find((t) => t.id === data.taskId);
     if (!taskDef) throw new Error("Unknown task.");
-    if (Math.hypot(taskDef.x - actor.x, taskDef.y - actor.y) > 110) throw new Error("Too far from task station.");
     const taskObj = (actor.tasks || []).find((t) => t.id === data.taskId);
     if (!taskObj) throw new Error("Task not assigned to you.");
+    let targetX = taskDef.x;
+    let targetY = taskDef.y;
+    if (data.taskId === "clean_vent" && taskObj.ventId) {
+      const vDef = SKELD_MAP.vents.find((v) => v.id === taskObj.ventId);
+      if (vDef) { targetX = vDef.x; targetY = vDef.y; }
+    }
+    if (Math.hypot(targetX - actor.x, targetY - actor.y) > 110) throw new Error("Too far from task station.");
     if (taskObj.done) return { state, silent: true };
     if (taskObj.startedAt && now - taskObj.startedAt < 400) {
       throw new Error("Task completed too fast.");
     }
 
     const nextPlayers = state.players.map((p) => {
+      if (data.taskId === "clean_vent" && taskObj.ventId && p.ventId === taskObj.ventId) {
+        return { ...p, ventId: null, ventUntil: 0 };
+      }
       if (p.id !== actor.id) return p;
       const nextBattery = p.role === "scientist" ? state.settings.scientistBattery : p.vitalsBattery;
       return {
@@ -920,15 +997,19 @@ export function reduce(state, event, context = {}) {
         vitalsBattery: nextBattery,
         tasks: p.tasks.map((t) => {
           if (t.id !== data.taskId) return t;
+          if (Array.isArray(t.chain) && t.chain.length > 0) {
+            return { id: t.chain[0], done: false, startedAt: 0, chain: t.chain.slice(1) };
+          }
           const nextId = TASK_CHAINS[t.id];
           if (nextId) return { id: nextId, done: false, startedAt: 0 };
           return { ...t, done: true };
         }),
       };
     });
-    const visualEffects = [...state.visualEffects];
+    const visualEffects = state.visualEffects.filter((v) => !(v.playerId === actor.id && v.type === taskDef.id));
     if (state.settings.visualTasks && taskDef.visual) {
-      visualEffects.push({ id: `ve_${now}`, type: taskDef.id, x: taskDef.x, y: taskDef.y, until: now + 3500 });
+      const dur = taskDef.id === "prime_shields" ? 6000 : (taskDef.id === "empty_garbage" || taskDef.id === "empty_chute_storage") ? 4500 : 2500;
+      visualEffects.push({ id: `ve_${actor.id}_${taskDef.id}_${now}`, type: taskDef.id, playerId: actor.id, x: taskDef.x, y: taskDef.y, until: now + dur });
     }
     return { state: { ...state, players: nextPlayers, visualEffects, dirty: true } };
   }
@@ -945,6 +1026,8 @@ export function reduce(state, event, context = {}) {
     if (isEng && (actor.ventCdUntil || 0) > now) throw new Error("Vent is on cooldown.");
     const vent = SKELD_MAP.vents.find((v) => Math.hypot(v.x - actor.x, v.y - actor.y) <= 70);
     if (!vent) throw new Error("No vent nearby.");
+    const dirtyVentTask = (actor.tasks || []).find((t) => t.id === "clean_vent" && !t.done && t.ventId === vent.id);
+    if (dirtyVentTask) throw new Error("Clean this vent before using it.");
     const ventUntil =
       isEng && state.settings.engineerMaxVentTime > 0
         ? now + state.settings.engineerMaxVentTime * 1000
@@ -982,6 +1065,7 @@ export function reduce(state, event, context = {}) {
     if (state.phase !== "playing" || !IMPOSTOR_ROLES.includes(actor.role)) {
       throw new Error("Only Impostors can sabotage.");
     }
+    if (actor.ventId) throw new Error("Cannot sabotage while inside a vent.");
     const type = String(data.type || "");
     if (type === "doors") {
       const room = String(data.room || "cafeteria");
@@ -994,7 +1078,7 @@ export function reduce(state, event, context = {}) {
     if (state.sabotage) throw new Error("A sabotage is already active.");
     if ((state.sabotageCdUntil || 0) > now) throw new Error("Sabotage is on cooldown.");
     const sab = createSabotage(type, now, randomFn);
-    return { state: { ...state, sabotage: sab, sabotageCdUntil: now + 20_000, dirty: true } };
+    return { state: { ...state, sabotage: sab, sabotageCdUntil: now + 30_000, dirty: true } };
   }
 
   if (event.name === "sabotage_fix") {
@@ -1038,6 +1122,18 @@ export function reduce(state, event, context = {}) {
         inputs: active ? { ...state.inputs, [actor.id]: [0, 0] } : state.inputs,
         dirty: true,
       },
+    };
+  }
+
+  if (event.name === "watch_admin") {
+    const active = Boolean(data.active) && !(state.sabotage && state.sabotage.type === "comms");
+    return {
+      state: {
+        ...state,
+        players: state.players.map((p) => (p.id === actor.id ? { ...p, inAdmin: active, moving: false } : p)),
+        dirty: true,
+      },
+      silent: true,
     };
   }
 
@@ -1137,15 +1233,23 @@ export function reduce(state, event, context = {}) {
 
   if (event.name === "ability_vanish") {
     if (actor.role !== "phantom" || !actor.alive) throw new Error("Phantom only.");
-    if ((actor.vanishUntil || 0) > now) {
+    const isVanished = (actor.vanishUntil || 0) > now;
+    const wantAppear = data.mode === "appear" || (!data.mode && isVanished);
+    if (wantAppear) {
+      if (!isVanished) return { state, silent: true };
       return {
         state: {
           ...state,
           players: state.players.map((p) => (p.id === actor.id ? { ...p, vanishUntil: 0 } : p)),
+          visualEffects: [
+            ...state.visualEffects,
+            { id: `pa_${actor.id}_${now}`, type: "phantom_appear", playerId: actor.id, color: actor.color, x: actor.x, y: actor.y, until: now + 900 },
+          ],
           dirty: true,
         },
       };
     }
+    if (isVanished) return { state, silent: true };
     if ((actor.vanishCdUntil || 0) > now) throw new Error("Vanish on cooldown.");
     return {
       state: {
@@ -1159,6 +1263,10 @@ export function reduce(state, event, context = {}) {
               }
             : p,
         ),
+        visualEffects: [
+          ...state.visualEffects,
+          { id: `pv_${actor.id}_${now}`, type: "phantom_vanish", playerId: actor.id, color: actor.color, x: actor.x, y: actor.y, until: now + 900 },
+        ],
         dirty: true,
       },
     };
@@ -1410,6 +1518,10 @@ export function tick(state, context = {}) {
   const nextPlayers = state.players.map((p) => {
     let updated = p;
 
+    // Pause kill cooldown while Impostor is inside a vent or using cams/admin/vitals
+    if (IMPOSTOR_ROLES.includes(updated.role) && updated.killCdUntil > now && (updated.ventId || updated.watchingCams || updated.inAdmin || updated.vitalsActive)) {
+      updated = { ...updated, killCdUntil: updated.killCdUntil + dt * 1000 };
+    }
     // Auto-expire shapeshift, vanish, engineer vent timer, tracker
     if (p.shiftUntil && now >= p.shiftUntil) {
       updated = { ...updated, shiftTargetId: null, shiftUntil: 0 };
@@ -1536,13 +1648,18 @@ export function getPublicState(state, viewerId) {
     return SKELD_MAP.cameras.some((c) => Math.hypot(x - c.x, y - c.y) <= 420);
   };
 
-  // Admin map room counts (no names!)
+  // Admin map room counts + colored dots (alive players incl. vents; no dead bodies; disabled during Comms)
   const adminCounts = {};
+  const adminDots = {};
   if (state.phase === "playing" && !(state.sabotage && state.sabotage.type === "comms")) {
     for (const p of state.players) {
       if (!p.alive) continue;
       const rm = getRoomAt(SKELD_MAP, p.x, p.y);
-      if (rm) adminCounts[rm.id] = (adminCounts[rm.id] || 0) + 1;
+      if (rm) {
+        adminCounts[rm.id] = (adminCounts[rm.id] || 0) + 1;
+        adminDots[rm.id] = adminDots[rm.id] || [];
+        adminDots[rm.id].push(p.color);
+      }
     }
   }
 
@@ -1677,6 +1794,7 @@ export function getPublicState(state, viewerId) {
     closedDoorIds: closedDoors.map((d) => d.id),
     camsActive: state.players.some((p) => p.watchingCams),
     adminCounts,
+    adminDots,
     tasks: myTasks,
     taskProgress,
     trackPing,
