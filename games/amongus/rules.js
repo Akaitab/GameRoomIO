@@ -1021,8 +1021,15 @@ export function reduce(state, event, context = {}) {
       };
     });
     const visualEffects = state.visualEffects.filter((v) => !(v.playerId === actor.id && v.type === taskDef.id));
-    if (state.settings.visualTasks && taskDef.visual) {
-      const dur = taskDef.id === "prime_shields" ? 6000 : (taskDef.id === "empty_garbage" || taskDef.id === "empty_chute_storage") ? 4500 : 2500;
+    const stopOnComplete = new Set([
+      "clear_asteroids",
+      "empty_garbage",
+      "empty_garbage_cafe",
+      "empty_chute_o2",
+      "empty_chute_storage",
+    ]);
+    if (state.settings.visualTasks && taskDef.visual && !stopOnComplete.has(taskDef.id)) {
+      const dur = taskDef.id === "prime_shields" ? 6000 : 2500;
       visualEffects.push({ id: `ve_${actor.id}_${taskDef.id}_${now}`, type: taskDef.id, playerId: actor.id, x: taskDef.x, y: taskDef.y, until: now + dur });
     }
     return { state: { ...state, players: nextPlayers, visualEffects, dirty: true } };

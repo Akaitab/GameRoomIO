@@ -521,14 +521,17 @@ function buildCommsWave(body, isClosed, done) {
   body.append(cv, slider);
 }
 
-// 8. EMPTY GARBAGE (animated chute with falling trash + red lever!)
+// 8. EMPTY GARBAGE (animated chute with falling trash + direct draggable red lever!)
 function buildGarbageChute(body, isClosed, done) {
-  const hint = el("p", "au-task-hint", "Hold the red lever down to dump all trash out!");
+  const hint = el("p", "au-task-hint", "Drag the red lever down and hold it there to dump all trash!");
   const cv = document.createElement("canvas");
   cv.width = 340; cv.height = 175; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  cv.style.touchAction = "none";
+  cv.style.cursor = "grab";
   const ctx = cv.getContext("2d");
 
-  let holding = false;
+  let dragging = false;
+  let leverPos = 0; // 0 = top, 1 = bottom
   let pct = 0;
   const pieces = Array.from({ length: 18 }, (_, i) => ({
     x: 34 + (i * 37) % 210,
@@ -538,22 +541,57 @@ function buildGarbageChute(body, isClosed, done) {
     vy: 1.8 + (i % 3) * 0.9,
   }));
 
+  const toCanvas = (ev) => {
+    const r = cv.getBoundingClientRect();
+    return {
+      x: ((ev.clientX - r.left) / r.width) * cv.width,
+      y: ((ev.clientY - r.top) / r.height) * cv.height,
+    };
+  };
+
+  cv.addEventListener("pointerdown", (ev) => {
+    const pt = toCanvas(ev);
+    if (pt.x >= 258 && pt.x <= 336 && pt.y >= 16 && pt.y <= 162) {
+      dragging = true;
+      cv.style.cursor = "grabbing";
+      try { cv.setPointerCapture(ev.pointerId); } catch {}
+      leverPos = Math.max(0, Math.min(1, (pt.y - 41) / 96));
+    }
+  });
+  cv.addEventListener("pointermove", (ev) => {
+    if (!dragging) return;
+    const pt = toCanvas(ev);
+    leverPos = Math.max(0, Math.min(1, (pt.y - 41) / 96));
+  });
+  const release = (ev) => {
+    if (!dragging) return;
+    dragging = false;
+    cv.style.cursor = "grab";
+    try { cv.releasePointerCapture(ev.pointerId); } catch {}
+  };
+  cv.addEventListener("pointerup", release);
+  cv.addEventListener("pointercancel", release);
+
   const loop = () => {
     if (isClosed()) return;
-    if (holding) {
-      pct = Math.min(1, pct + 0.011);
+    if (!dragging && leverPos > 0) {
+      leverPos = Math.max(0, leverPos - 0.14);
+    }
+    const dumping = dragging && leverPos >= 0.78;
+    if (dumping) {
+      pct = Math.min(1, pct + 0.012);
     }
     ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 0, cv.width, cv.height);
     // Outer space opening at bottom
     ctx.fillStyle = "#030712"; ctx.fillRect(18, 128, 240, 34);
     // Chute chamber
-    const shake = holding ? (Math.random() - 0.5) * 4 : 0;
+    const shake = dumping ? (Math.random() - 0.5) * 4 : 0;
     ctx.save(); ctx.translate(shake, 0);
     ctx.fillStyle = "#334155"; ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 4;
     ctx.fillRect(18, 14, 240, 124); ctx.strokeRect(18, 14, 240, 124);
     for (const p of pieces) {
-      if (holding) p.y += p.vy * 2.2;
-      if (p.y > 165) p.y = holding && pct < 0.85 ? 20 : 190;
+      if (dumping) p.y += p.vy * 2.2;
+      if (p.y > 165) p.y = dumping && pct < 0.85 ? 20 : 190;
       if (p.y <= 156) {
         ctx.fillStyle = p.c;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
@@ -563,9 +601,24 @@ function buildGarbageChute(body, isClosed, done) {
 
     // Right lever track
     ctx.fillStyle = "#0f172a"; ctx.fillRect(286, 26, 20, 122);
-    const handleY = 30 + pct * 96;
-    ctx.fillStyle = holding ? "#22c55e" : "#ef4444";
+    ctx.strokeStyle = dumping ? "#22c55e" : "#475569";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(286, 26, 20, 122);
+    const handleY = 30 + leverPos * 96;
+    ctx.fillStyle = dumping ? "#22c55e" : "#ef4444";
     ctx.fillRect(272, handleY, 48, 22);
+    ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
+    ctx.strokeRect(272, handleY, 48, 22);
+    // Grip lines on lever handle
+    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    ctx.fillRect(282, handleY + 7, 28, 2);
+    ctx.fillRect(282, handleY + 13, 28, 2);
+    // Down arrow cue when not pulled
+    if (!dumping) {
+      ctx.fillStyle = "rgba(248, 250, 252, 0.7)";
+      ctx.font = "700 13px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("▼", 296, 162);
+    }
     ctx.fillStyle = "#fff"; ctx.font = "700 10px monospace"; ctx.textAlign = "center";
     ctx.fillText(`${Math.round(pct * 100)}%`, 138, 152);
 
@@ -574,12 +627,7 @@ function buildGarbageChute(body, isClosed, done) {
   };
   window.requestAnimationFrame(loop);
 
-  const btn = el("button", "au-btn au-btn-danger au-reactor-pad", "⬇ HOLD LEVER");
-  btn.type = "button";
-  btn.addEventListener("pointerdown", () => { holding = true; });
-  const stop = () => { holding = false; };
-  btn.addEventListener("pointerup", stop); btn.addEventListener("pointerleave", stop);
-  body.append(hint, cv, btn);
+  body.append(hint, cv);
 }
 
 // 9. FUEL ENGINES (4-stage animated jerrycan: Storage -> Lower -> Storage -> Upper!)
@@ -735,20 +783,62 @@ function buildAlignEngine(body, done) {
   body.append(cv, slider);
 }
 
-// 11. DIVERT POWER (real 8-slider Electrical breaker board!)
+// 11. DIVERT POWER (real 8-slider Electrical breaker board — drag NAV switch directly UP!)
 function buildDivertSlider(body, isClosed, done) {
-  body.appendChild(el("p", "au-task-hint", "Push the highlighted NAV switch all the way UP!"));
+  body.appendChild(el("p", "au-task-hint", "Drag the highlighted NAV switch straight UP!"));
   const cv = document.createElement("canvas");
   cv.width = 360; cv.height = 155; cv.style.width = "100%"; cv.style.borderRadius = "10px";
+  cv.style.touchAction = "none";
+  cv.style.cursor = "grab";
   const ctx = cv.getContext("2d");
   const labels = ["WEP", "SHD", "NAV", "COM", "O2", "L.EN", "U.EN", "SEC"];
   const targetIdx = 2; // NAV
-  const slider = document.createElement("input");
-  slider.type = "range"; slider.min = "0"; slider.max = "100"; slider.value = "0"; slider.className = "au-range";
+  const tx = 14 + targetIdx * 42;
+  let val = 0; // 0 = bottom (y=116), 1 = top (y=80)
+  let dragging = false;
+  let completed = false;
+
+  const toCanvas = (ev) => {
+    const r = cv.getBoundingClientRect();
+    return {
+      x: ((ev.clientX - r.left) / r.width) * cv.width,
+      y: ((ev.clientY - r.top) / r.height) * cv.height,
+    };
+  };
+
+  const updateFromY = (y) => {
+    val = Math.max(0, Math.min(1, (122 - y) / 36));
+    if (val >= 0.92 && !completed) {
+      completed = true;
+      val = 1;
+      done();
+    }
+  };
+
+  cv.addEventListener("pointerdown", (ev) => {
+    const pt = toCanvas(ev);
+    if (pt.x >= tx - 10 && pt.x <= tx + 40 && pt.y >= 70 && pt.y <= 140) {
+      dragging = true;
+      cv.style.cursor = "grabbing";
+      try { cv.setPointerCapture(ev.pointerId); } catch {}
+      updateFromY(pt.y);
+    }
+  });
+  cv.addEventListener("pointermove", (ev) => {
+    if (!dragging) return;
+    updateFromY(toCanvas(ev).y);
+  });
+  const release = (ev) => {
+    if (!dragging) return;
+    dragging = false;
+    cv.style.cursor = "grab";
+    try { cv.releasePointerCapture(ev.pointerId); } catch {}
+  };
+  cv.addEventListener("pointerup", release);
+  cv.addEventListener("pointercancel", release);
 
   const loop = () => {
     if (isClosed()) return;
-    const val = Number(slider.value) / 100;
     const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.008);
     ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 0, cv.width, cv.height);
     for (let i = 0; i < labels.length; i++) {
@@ -761,8 +851,19 @@ function buildDivertSlider(body, isClosed, done) {
       ctx.fillRect(x + 3, 68 - 48 * lv, 24, 48 * lv);
       // Slider track
       ctx.fillStyle = "#0f172a"; ctx.fillRect(x + 11, 80, 8, 50);
+      if (isT) {
+        ctx.strokeStyle = `rgba(250, 204, 21, ${0.5 + pulse * 0.5})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, 78, 28, 54);
+      }
       ctx.fillStyle = isT ? "#facc15" : "#64748b";
-      ctx.fillRect(x + 3, isT ? 116 - val * 36 : 104, 24, 12);
+      const handleY = isT ? 116 - val * 36 : 104;
+      ctx.fillRect(x + 3, handleY, 24, 12);
+      if (isT && val < 0.92) {
+        ctx.fillStyle = "#fef08a";
+        ctx.font = "700 10px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("▲", x + 15, handleY - 4);
+      }
       ctx.fillStyle = isT ? "#facc15" : "#cbd5e1";
       ctx.font = "700 9px monospace"; ctx.textAlign = "center";
       ctx.fillText(labels[i], x + 15, 146);
@@ -770,8 +871,7 @@ function buildDivertSlider(body, isClosed, done) {
     window.requestAnimationFrame(loop);
   };
   window.requestAnimationFrame(loop);
-  slider.addEventListener("input", () => { if (Number(slider.value) >= 95) done(); });
-  body.append(cv, slider);
+  body.append(cv);
 }
 
 // 12. ACCEPT DIVERTED POWER (illuminated fuse connector!)

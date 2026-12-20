@@ -557,7 +557,9 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
   const isLobby = map.id === "lobby";
   const now = opts.now || Date.now();
   const you = renderPlayers.find((p) => p.id === state.youId);
-  const myTaskIds = new Set((state.tasks || []).filter((t) => !t.done).map((t) => t.id));
+  const myTasksPending = (state.tasks || []).filter((t) => !t.done);
+  const myTaskById = new Map(myTasksPending.map((t) => [t.id, t]));
+  const myTaskIds = new Set(myTasksPending.map((t) => t.id));
   const closedSet = new Set(state.closedDoorIds || []);
 
   // Starfield backdrop
@@ -704,8 +706,15 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
   const viewerIsImp = Boolean(you && you.role && ["impostor", "shapeshifter", "phantom", "viper"].includes(you.role));
   if (!isLobby && !viewerIsImp) {
     for (const t of map.tasks || []) {
-      const isMine = myTaskIds.has(t.id);
+      const assigned = myTaskById.get(t.id);
+      const isMine = Boolean(assigned);
       if (!isMine && bgImg) continue;
+      let tx = t.x;
+      let ty = t.y;
+      if (t.id === "clean_vent" && assigned && assigned.ventId) {
+        const vDef = (map.vents || []).find((v) => v.id === assigned.ventId);
+        if (vDef) { tx = vDef.x; ty = vDef.y; }
+      }
       const isNear = opts.highlightId === t.id;
       ctx.save();
       const pulse = isMine ? 0.65 + 0.35 * Math.sin(animT * 5) : 0.35;
@@ -713,7 +722,7 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
       ctx.strokeStyle = isNear ? "#ffffff" : isMine ? "#facc15" : "#64748b";
       ctx.lineWidth = isMine || isNear ? 3 : 1.5;
       ctx.beginPath();
-      ctx.arc(t.x, t.y, isMine ? (isNear ? 20 : 17) : 11, 0, Math.PI * 2);
+      ctx.arc(tx, ty, isMine ? (isNear ? 20 : 17) : 11, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -1070,8 +1079,12 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
         if (t.done || !t.showArrow) continue;
         const def = (map.tasks || []).find((d) => d.id === t.id);
         if (!def) continue;
-        const tx = def.x;
-        const ty = def.y;
+        let tx = def.x;
+        let ty = def.y;
+        if (t.id === "clean_vent" && t.ventId) {
+          const vDef = (map.vents || []).find((v) => v.id === t.ventId);
+          if (vDef) { tx = vDef.x; ty = vDef.y; }
+        }
         const dist = Math.hypot(tx - you.x, ty - you.y);
         if (dist < 100) continue; // Already at the target station
         const ang = Math.atan2(ty - you.y, tx - you.x);
@@ -1139,12 +1152,21 @@ export function drawMinimap(canvas, map, state, selfPos) {
   }
 
   // Yellow task dots (hidden during Comms for Crewmates)
-  const myTaskIds = new Set((state.tasks || []).filter((t) => !t.done).map((t) => t.id));
+  const myTasksPending = (state.tasks || []).filter((t) => !t.done);
+  const myTaskById = new Map(myTasksPending.map((t) => [t.id, t]));
+  const myTaskIds = new Set(myTasksPending.map((t) => t.id));
   for (const t of map.tasks || []) {
-    if (!myTaskIds.has(t.id)) continue;
+    const assigned = myTaskById.get(t.id);
+    if (!assigned) continue;
+    let tx = t.x;
+    let ty = t.y;
+    if (t.id === "clean_vent" && assigned.ventId) {
+      const vDef = (map.vents || []).find((v) => v.id === assigned.ventId);
+      if (vDef) { tx = vDef.x; ty = vDef.y; }
+    }
     ctx.fillStyle = "#facc15";
     ctx.beginPath();
-    ctx.arc(t.x * sx, t.y * sy, 3.8, 0, Math.PI * 2);
+    ctx.arc(tx * sx, ty * sy, 3.8, 0, Math.PI * 2);
     ctx.fill();
   }
 

@@ -890,7 +890,12 @@ export const amongUsUI = {
     for (const t of state.tasks || []) {
       const def = SKELD_MAP.tasks.find((d) => d.id === t.id);
       if (!def) continue;
-      box.appendChild(el("div", `au-tasklist-item${t.done ? " is-done" : ""}`, `${def.room.replace("_", " ")}: ${def.title}`));
+      let roomName = def.room;
+      if (t.id === "clean_vent" && t.ventId) {
+        const vDef = SKELD_MAP.vents.find((v) => v.id === t.ventId);
+        if (vDef && vDef.room) roomName = vDef.room;
+      }
+      box.appendChild(el("div", `au-tasklist-item${t.done ? " is-done" : ""}`, `${roomName.replace("_", " ")}: ${def.title}`));
     }
   },
 
@@ -1195,9 +1200,15 @@ export const amongUsUI = {
       const perRoom = {};
       for (const t of pending) {
         const def = SKELD_MAP.tasks.find((d) => d.id === t.id);
-        if (!def || !BLUEPRINT_ROOMS[def.room]) continue;
-        perRoom[def.room] = perRoom[def.room] || [];
-        perRoom[def.room].push(def);
+        if (!def) continue;
+        let roomId = def.room;
+        if (t.id === "clean_vent" && t.ventId) {
+          const vDef = SKELD_MAP.vents.find((v) => v.id === t.ventId);
+          if (vDef && vDef.room) roomId = vDef.room;
+        }
+        if (!BLUEPRINT_ROOMS[roomId]) continue;
+        perRoom[roomId] = perRoom[roomId] || [];
+        perRoom[roomId].push(def);
       }
       for (const [roomId, list] of Object.entries(perRoom)) {
         const bp = BLUEPRINT_ROOMS[roomId];
