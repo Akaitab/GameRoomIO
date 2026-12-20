@@ -1243,9 +1243,14 @@ export function reduce(state, event, context = {}) {
   if (event.name === "ability_shift") {
     if (actor.role !== "shapeshifter" || !actor.alive) throw new Error("Shapeshifter only.");
     if (!data.targetId) {
+      const fx = [
+        ...(state.visualEffects || []),
+        { id: `sh_rev_${actor.id}_${now}`, type: "color_splash", x: actor.x, y: actor.y, color: actor.color, until: now + 900 },
+      ];
       return {
         state: {
           ...state,
+          visualEffects: fx,
           players: state.players.map((p) => (p.id === actor.id ? { ...p, shiftTargetId: null, shiftUntil: 0 } : p)),
           dirty: true,
         },
@@ -1257,10 +1262,15 @@ export function reduce(state, event, context = {}) {
     const evList = state.settings.shapeshifterEvidence
       ? [...state.evidence, { id: `ev_${now}`, x: actor.x, y: actor.y, color: actor.color, until: now + 35_000 }]
       : state.evidence;
+    const shiftFx = [
+      ...(state.visualEffects || []),
+      { id: `sh_go_${actor.id}_${now}`, type: "color_splash", x: actor.x, y: actor.y, color: actor.color, until: now + 900 },
+    ];
     return {
       state: {
         ...state,
         evidence: evList,
+        visualEffects: shiftFx,
         players: state.players.map((p) =>
           p.id === actor.id
             ? {
@@ -1690,7 +1700,7 @@ export function getPublicState(state, viewerId) {
   // Cameras feed visibility (allows seeing entities near any of the 4 hallway cameras)
   const canSeeViaCams = (x, y) => {
     if (!viewer || !viewer.watchingCams || (state.sabotage && state.sabotage.type === "comms")) return false;
-    return SKELD_MAP.cameras.some((c) => Math.hypot(x - c.x, y - c.y) <= 420);
+    return SKELD_MAP.cameras.some((c) => Math.hypot(x - c.x, y - c.y) <= 560);
   };
 
   // Admin map room counts + colored dots (alive players incl. vents; no dead bodies; disabled during Comms)
@@ -1726,7 +1736,7 @@ export function getPublicState(state, viewerId) {
 
     // Shapeshift disguise
     const disguise = p.shiftTargetId ? state.players.find((o) => o.id === p.shiftTargetId) : null;
-    const showDisguise = Boolean(disguise && !isSelf && !(viewerIsImpostor && isImp));
+    const showDisguise = Boolean(disguise && (isSelf || !(viewerIsImpostor && isImp)));
 
     return {
       id: p.id,

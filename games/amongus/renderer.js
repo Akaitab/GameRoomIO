@@ -231,6 +231,24 @@ export function drawDeadBody(ctx, b, now) {
   ctx.save();
   ctx.translate(b.x, b.y);
 
+  // Viper kill: bubbling green acid puddle under the body
+  if (b.acid) {
+    ctx.save();
+    ctx.fillStyle = "rgba(34, 197, 94, 0.55)";
+    ctx.strokeStyle = "#166534";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 10, 26, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(134, 239, 172, 0.72)";
+    ctx.beginPath();
+    ctx.ellipse(-7, 8, 6, 3, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(9, 12, 4.5, 2.2, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   if (stage < 2) {
     // Lower half body (shrinks/fades during stage 1)
     ctx.save();
@@ -649,31 +667,34 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
     }
   }
 
-  // Cameras (red blinking light when someone is watching!)
+  // Cameras (mounted on hallway top wall with crisp housing + slow blinking red light when watched)
   for (const cam of map.cameras || []) {
     ctx.save();
-    if (!bgImg) {
-      ctx.fillStyle = "#1e293b";
-      roundRectPath(ctx, cam.x - 10, cam.y - 6, 20, 12, 3);
-      ctx.fill();
-    }
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "#090d14";
+    ctx.lineWidth = 1.8;
+    roundRectPath(ctx, cam.x - 11, cam.y - 6, 22, 12, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(cam.x - 6, cam.y + 4, 12, 3);
     const pulseOn = state.camsActive ? (0.5 + 0.5 * Math.sin(animT * 2.4)) : 0;
     if (state.camsActive && pulseOn > 0.25) {
-      const glow = ctx.createRadialGradient(cam.x + 6, cam.y, 1, cam.x + 6, cam.y, 14);
-      glow.addColorStop(0, `rgba(239, 68, 68, ${0.9 * pulseOn})`);
+      const glow = ctx.createRadialGradient(cam.x, cam.y, 1, cam.x, cam.y, 16);
+      glow.addColorStop(0, `rgba(239, 68, 68, ${0.95 * pulseOn})`);
       glow.addColorStop(1, "rgba(239, 68, 68, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(cam.x + 6, cam.y, 14, 0, Math.PI * 2);
+      ctx.arc(cam.x, cam.y, 16, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = `rgba(255, 70, 70, ${0.4 + 0.6 * pulseOn})`;
+      ctx.fillStyle = `rgba(255, 65, 65, ${0.45 + 0.55 * pulseOn})`;
       ctx.beginPath();
-      ctx.arc(cam.x + 6, cam.y, 4.4, 0, Math.PI * 2);
+      ctx.arc(cam.x, cam.y, 4.2, 0, Math.PI * 2);
       ctx.fill();
-    } else if (!bgImg) {
-      ctx.fillStyle = "#475569";
+    } else {
+      ctx.fillStyle = "#334155";
       ctx.beginPath();
-      ctx.arc(cam.x + 6, cam.y, 3.8, 0, Math.PI * 2);
+      ctx.arc(cam.x, cam.y, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -865,15 +886,18 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
       ctx.moveTo(ve.x + sLen * 0.8, ve.y - sLen * 0.8);
       ctx.lineTo(ve.x - sLen * 0.8, ve.y + sLen * 0.8);
       ctx.stroke();
-      // Scattered comic droplets
-      const c = getColorById(ve.color || "red");
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2 + 0.35;
-        const d = 14 + p * 38;
-        ctx.fillStyle = i % 2 === 0 ? "#ef4444" : c.main;
+      // Spilled blood splash puddles + flying crimson droplets
+      ctx.fillStyle = `rgba(185, 28, 28, ${0.85 * rem})`;
+      ctx.beginPath();
+      ctx.ellipse(ve.x, ve.y + 8, 16 + p * 26, 9 + p * 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2 + 0.28;
+        const d = 10 + p * (36 + (i % 3) * 14);
+        ctx.fillStyle = i % 3 === 0 ? "#991b1b" : "#ef4444";
         ctx.globalAlpha = rem;
         ctx.beginPath();
-        ctx.arc(ve.x + Math.cos(ang) * d, ve.y + Math.sin(ang) * d, 4.5 * rem + 1, 0, Math.PI * 2);
+        ctx.arc(ve.x + Math.cos(ang) * d, ve.y + Math.sin(ang) * d, 5.5 * rem + 1.5, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (ve.type === "vent_jump") {
@@ -905,8 +929,8 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
       ctx.stroke();
       ctx.restore();
       // Hopping shrinking/growing mini crewmate
-      const sc = isIn ? Math.max(0.15, 0.95 * (1 - p)) : Math.max(0.15, 0.95 * p);
-      const oy = -hopArc * 30;
+      const sc = isIn ? Math.max(0.22, 1.25 * (1 - p)) : Math.max(0.22, 1.25 * p);
+      const oy = -hopArc * 42;
       ctx.globalAlpha = isIn ? Math.max(0.15, rem) : Math.min(1, p + 0.25);
       drawCrewmate(ctx, ve.x, ve.y + oy, {
         scale: sc,
@@ -917,7 +941,7 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
         moving: true,
         animT,
       });
-    } else if (ve.type === "phantom_vanish" || ve.type === "phantom_appear") {
+    } else if (ve.type === "phantom_vanish" || ve.type === "phantom_appear" || ve.type === "color_splash") {
       // Colored Phantom Vanish / Appear puff visible to anyone looking
       const c = getColorById(ve.color || "purple");
       const age = Math.max(0, Math.min(1, ((ve.until - (now || Date.now())) / 900)));
@@ -955,7 +979,7 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
     .filter((p) => p.visible !== false && p.x !== null && p.y !== null)
     .sort((a, b) => a.y - b.y);
   for (const p of sorted) {
-    if (p.inVent && p.id !== state.youId) continue;
+    if (p.inVent) continue;
     const isSelf = p.id === state.youId;
     const alpha = p.invisible ? (isSelf || p.isImpostorTeam ? 0.32 : 0) : (p.connected === false ? 0.5 : 1);
     if (alpha <= 0) continue;

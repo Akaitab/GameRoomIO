@@ -19,6 +19,7 @@ import {
 import { LOBBY_MAP, SKELD_MAP, SKELD_ROOMS } from "./skeld-map.js";
 import { getActiveWallSegments, stepPosition } from "./rules.js";
 import { drawCharacterPreview, drawCrewmate, drawMinimap, drawWorld } from "./renderer.js";
+import { auSound } from "./sound.js";
 import { renderSabotageFix, renderTaskMiniGame } from "./tasks-ui.js";
 
 const DRESS_STORAGE_KEY = "gameroomio_amongus_dress_v1";
@@ -129,6 +130,7 @@ export const amongUsUI = {
   _ejectRafId: null,
   _ejectStartAt: 0,
   _ejectKey: null,
+  _nextStepAt: 0,
   _refs: {},
 
   mount(container, api) {
@@ -242,7 +244,7 @@ export const amongUsUI = {
       return b;
     };
     const abilityBtn = mkBtn("ABILITY", "au-btn-accent au-hidden", () => this._onAbility());
-    const appearBtn = mkBtn("APPEAR", "au-btn-accent au-hidden", () => this._send("ability_vanish", { mode: "appear" }));
+    const appearBtn = mkBtn("APPEAR", "au-btn-accent au-hidden", () => (auSound.puff(), this._send("ability_vanish", { mode: "appear" })));
     const sabBtn = mkBtn("SABOTAGE", "au-btn-warn au-hidden", () => this._toggleModal("sab_pick"));
     const ventBtn = mkBtn("VENT", "au-hidden", () => this._onVent());
     const killBtn = el("button", "au-icon-act au-kill-act au-hidden");
@@ -454,6 +456,7 @@ export const amongUsUI = {
 
     // Meeting auto-open / auto-close
     if (isMeeting && state.meeting) {
+      if (this._openModal !== "meeting") auSound.meeting();
       this._openModal = "meeting";
       this._refs.modalBackdrop.classList.remove("au-hidden");
       this._renderMeetingModal();
@@ -584,6 +587,10 @@ export const amongUsUI = {
           pos.y = step.y;
           pos.facing = dx < -0.05 ? -1 : dx > 0.05 ? 1 : pos.facing;
           pos.moving = true;
+          if (p.alive && !p.ventId && ts >= this._nextStepAt) {
+            auSound.footstep();
+            this._nextStepAt = ts + 270;
+          }
         } else {
           pos.moving = false;
         }
@@ -604,12 +611,21 @@ export const amongUsUI = {
     const near = this._findNearestInteractable(map, state, you, selfPos);
     this._updateActionButtons(state, you, selfPos, near);
 
+    const frameNow = Date.now();
     drawWorld(this._ctx, this._canvas, map, state, renderPlayers, selfPos, this._animT, {
       highlightId: near ? near.id : null,
       activeSegments,
-      now: Date.now(),
+      now: frameNow,
       zoom: state.phase === "playing" && map.id === "skeld" ? 1.55 : 1,
     });
+
+    // Keep open Security Cameras feeds truly LIVE with moving players!
+    if (this._openModal === "cams" && this._camFeeds && !(state.sabotage && state.sabotage.type === "comms")) {
+      for (const f of this._camFeeds) {
+        if (!f.cv.isConnected) continue;
+        drawWorld(f.ctx, f.cv, SKELD_MAP, state, renderPlayers, { x: f.cam.x, y: f.cam.y }, this._animT, { now: frameNow, zoom: 0.56 });
+      }
+    }
   },
 
   _findNearestInteractable(map, state, you, selfPos) {
@@ -724,6 +740,7 @@ export const amongUsUI = {
 
     if (near.interactKind === "task") {
       if (IMPOSTOR_ROLES.includes(you.role)) return;
+      auSound.use();
       this._send("task_start", { taskId: near.id });
       this._openModal = "task";
       this._modalPayload = near;
@@ -731,13 +748,14 @@ export const amongUsUI = {
       renderTaskMiniGame(
         this._refs.modalBackdrop,
         near,
-        (taskId) => { this._send("task_complete", { taskId }); this._closeModal(true); },
+        (taskId) => { auSound.taskDone(); this._send("task_complete", { taskId }); this._closeModal(true); },
         () => this._closeModal(),
         { color: you.color, hat: you.hat, outfit: you.outfit, name: you.name },
       );
       return;
     }
 
+    auSound.use();
     if (near.type === "rules_laptop") this._toggleModal("settings");
     else if (near.type === "dress_area") this._toggleModal("dress");
     else if (near.type === "emergency") this._toggleModal("emergency_confirm");
@@ -764,7 +782,7 @@ export const amongUsUI = {
     const target = state.players.find(
       (p) => p.alive && p.id !== state.youId && !p.isImpostorTeam && p.x !== null && Math.hypot(p.x - selfPos.x, p.y - selfPos.y) <= range + 14,
     );
-    if (target) this._send("kill", { targetId: target.id });
+    if (target) { auSound.kill(); this._send("kill", { targetId: target.id }); }
   },
 
   _onReport() {
@@ -772,7 +790,7 @@ export const amongUsUI = {
     const selfPos = this._predPos.get(state.youId);
     if (!selfPos) return;
     const body = (state.bodies || []).find((b) => Math.hypot(b.x - selfPos.x, b.y - selfPos.y) <= 115);
-    if (body) this._send("report", { bodyId: body.id });
+    if (body) { auSound.report(); this._send("report", { bodyId: body.id }); }
   },
 
   _trySpaceUse() {
@@ -798,6 +816,7 @@ export const amongUsUI = {
 
     // Inside a vent? Space exits vent.
     if (you.ventId) {
+      auSound.ventOut();
       this._send("vent_exit", {});
       return;
     }
@@ -815,15 +834,15 @@ export const amongUsUI = {
       const nearVentObj = SKELD_MAP.vents.find((v) => Math.hypot(v.x - selfPos.x, v.y - selfPos.y) <= 72);
       const ventBlocked = Boolean(nearVentObj && cleanVentTask && cleanVentTask.ventId === nearVentObj.id);
       const vcd = Math.ceil((you.ventCdMs || 0) / 1000);
-      if (nearVentObj && !ventBlocked && vcd <= 0) this._send("vent_enter", {});
+      if (nearVentObj && !ventBlocked && vcd <= 0) { auSound.ventIn(); this._send("vent_enter", {}); }
     }
   },
 
   _onVent() {
     const you = this._state.players.find((p) => p.id === this._state.youId);
     if (!you) return;
-    if (you.ventId) this._send("vent_exit", {});
-    else this._send("vent_enter", {});
+    if (you.ventId) { auSound.ventOut(); this._send("vent_exit", {}); }
+    else { auSound.ventIn(); this._send("vent_enter", {}); }
   },
 
   _onAbility() {
@@ -833,7 +852,7 @@ export const amongUsUI = {
       this._send("ability_vitals", { active: true });
       this._toggleModal("vitals");
     } else if (you.role === "phantom") {
-      this._send("ability_vanish", { mode: "vanish" });
+      { auSound.puff(); this._send("ability_vanish", { mode: "vanish" }); }
     } else {
       this._toggleModal("ability");
     }
@@ -945,7 +964,7 @@ export const amongUsUI = {
     if (this._ejectRafId) { window.cancelAnimationFrame(this._ejectRafId); this._ejectRafId = null; }
     this._ejectKey = null;
     if (!completed && this._openModal === "task") this._send("task_cancel", {});
-    if (this._openModal === "cams") this._send("watch_cams", { active: false });
+    if (this._openModal === "cams") { this._camFeeds = null; this._send("watch_cams", { active: false }); }
     if (this._openModal === "admin") this._send("watch_admin", { active: false });
     if (this._openModal === "vitals") this._send("ability_vitals", { active: false });
     this._openModal = null;
@@ -1126,12 +1145,14 @@ export const amongUsUI = {
       return;
     }
     const grid = el("div", "au-cam-grid");
+    this._camFeeds = [];
     for (const cam of SKELD_MAP.cameras) {
       const card = el("div", "au-cam-card");
       card.appendChild(el("div", "au-cam-title", `🔴 ${cam.label}`));
       const cv = el("canvas"); cv.width = 360; cv.height = 220; cv.style.width = "100%"; cv.style.borderRadius = "6px";
       const ctx = cv.getContext("2d");
       drawWorld(ctx, cv, SKELD_MAP, this._state, this._state.players, { x: cam.x, y: cam.y }, this._animT, { now: Date.now(), zoom: 0.56 });
+      this._camFeeds.push({ cam, cv, ctx });
       card.appendChild(cv);
       grid.appendChild(card);
     }
@@ -1255,7 +1276,7 @@ export const amongUsUI = {
     if (you.role === "shapeshifter") {
       const revert = el("button", "au-btn au-btn-warn", "Revert to Myself");
       revert.type = "button";
-      revert.addEventListener("click", () => { this._send("ability_shift", { targetId: null }); this._closeModal(); });
+      revert.addEventListener("click", () => { auSound.puff(); this._send("ability_shift", { targetId: null }); this._closeModal(); });
       body.appendChild(revert);
     }
 
@@ -1266,7 +1287,7 @@ export const amongUsUI = {
       b.addEventListener("click", () => {
         if (you.role === "tracker") this._send("ability_track", { targetId: p.id });
         else if (you.role === "guardian_angel") this._send("ability_protect", { targetId: p.id });
-        else if (you.role === "shapeshifter") this._send("ability_shift", { targetId: p.id });
+        else if (you.role === "shapeshifter") auSound.puff(); this._send("ability_shift", { targetId: p.id });
         this._closeModal();
       });
       body.appendChild(b);
