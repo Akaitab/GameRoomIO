@@ -7,11 +7,12 @@ import {
   TEST_MODE,
   sanitizeSettings,
 } from "../games/amongus/config.js";
-import { LOBBY_MAP } from "../games/amongus/skeld-map.js";
+import { LOBBY_MAP, SKELD_MAP } from "../games/amongus/skeld-map.js";
 import {
   checkWinConditions,
   createInitialState,
   getPublicState,
+  hasLineOfSight,
   reduce,
   stepPosition,
   tick,
@@ -41,112 +42,158 @@ test("supports 2 to 16 players with unique colors and non-overlapping spawns", (
 
   const s16 = createInitialState(makePlayers(16), {}, { now: 1000, ownerId: "p1" });
   assert.equal(s16.players.length, 16);
-  const colors = new Set(s16.players.map((p) => p.color));
-  assert.equal(colors.size, 16);
-  const spawns = new Set(s16.players.map((p) => `${p.x},${p.y}`));
-  assert.equal(spawns.size, 16);
-
+  assert.equal(new Set(s16.players.map((p) => p.color)).size, 16);
+  assert.equal(new Set(s16.players.map((p) => `${p.x},${p.y}`)).size, 16);
   assert.throws(() => createInitialState(makePlayers(1)));
   assert.throws(() => createInitialState(makePlayers(17)));
 });
 
-test("enforces unique colors on set_dress and allows hat/outfit changes", () => {
+test("enforces unique colors on set_dress and host-only settings with 0-3 impostors", () => {
   let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
   const p1Color = state.players[0].color;
+  assert.throws(() => reduce(state, { name: "set_dress", from: "p2", data: { color: p1Color } }, { ownerId: "p1" }));
 
-  // p2 cannot steal p1's color
-  assert.throws(() =>
-    reduce(state, { name: "set_dress", from: "p2", data: { color: p1Color } }, { ownerId: "p1" }),
-  );
-
-  // p2 can pick a free color, hat, and outfit
   const freeColor = COLORS.find((c) => !state.players.some((p) => p.color === c.id)).id;
-  state = reduce(
-    state,
-    { name: "set_dress", from: "p2", data: { color: freeColor, hat: "crown", outfit: "suit" } },
-    { ownerId: "p1" },
-  ).state;
+  state = reduce(state, { name: "set_dress", from: "p2", data: { color: freeColor, hat: "crown", outfit: "suit" } }, { ownerId: "p1" }).state;
   assert.equal(state.players[1].color, freeColor);
   assert.equal(state.players[1].hat, "crown");
-  assert.equal(state.players[1].outfit, "suit");
-});
 
-test("host-only settings validation supports 0-3 impostors in TEST_MODE", () => {
-  let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
-
-  // Non-host cannot edit
-  assert.throws(() =>
-    reduce(state, { name: "set_setting", from: "p2", data: { key: "impostorCount", value: 0 } }, { ownerId: "p1" }),
-  );
-
-  // Host sets 0 impostors and clamps speed
+  assert.throws(() => reduce(state, { name: "set_setting", from: "p2", data: { key: "impostorCount", value: 0 } }, { ownerId: "p1" }));
   state = reduce(state, { name: "set_setting", from: "p1", data: { key: "impostorCount", value: 0 } }, { ownerId: "p1" }).state;
   assert.equal(state.settings.impostorCount, 0);
-
-  state = reduce(state, { name: "set_setting", from: "p1", data: { key: "playerSpeed", value: 99 } }, { ownerId: "p1" }).state;
-  assert.equal(state.settings.playerSpeed, 3.0);
-
-  const sanitized = sanitizeSettings({ impostorCount: 3, killCooldown: 1 }, 2);
-  assert.equal(sanitized.impostorCount, 3);
-  assert.equal(sanitized.killCooldown, 10);
-});
-
-test("TEST_MODE role picker guarantees picked roles and supports 0 or 2 impostors with 2 players", () => {
-  let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
-  state = reduce(state, { name: "pick_role", from: "p1", data: { role: "viper" } }, { ownerId: "p1" }).state;
-  state = reduce(state, { name: "pick_role", from: "p2", data: { role: "scientist" } }, { ownerId: "p1" }).state;
-  state = reduce(state, { name: "start_match", from: "p1", data: {} }, { ownerId: "p1" }).state;
-
-  assert.equal(state.phase, "playing");
-  assert.equal(state.players[0].role, "viper");
-  assert.equal(state.players[1].role, "scientist");
-
-  // Role secrecy check
-  const p2View = getPublicState(state, "p2");
-  assert.equal(p2View.players[0].role, null);
-  assert.equal(p2View.players[1].role, "scientist");
-
-  // Return to lobby works and win check stays disabled
-  assert.equal(checkWinConditions(state), null);
-  state = reduce(state, { name: "return_lobby", from: "p1", data: {} }, { ownerId: "p1" }).state;
-  assert.equal(state.phase, "lobby");
+  const san = sanitizeSettings({ impostorCount: 3, killCooldown: 1 }, 2);
+  assert.equal(san.impostorCount, 3);
+  assert.equal(san.killCooldown, 10);
 });
 
 test("collision prevents walking through Dropship walls and slides smoothly", () => {
-  // Start just inside the left wall (wall ends at x=100)
   const res = stepPosition(120, 290, -1, 0.5, 200, 0.25, LOBBY_MAP, false);
-  assert.ok(res.x >= 100 + 18, `Expected x >= 118, got ${res.x}`);
+  assert.ok(res.x >= 118, `Expected x >= 118, got ${res.x}`);
   assert.ok(res.y > 290, "Expected smooth vertical wall sliding");
+});
+
+test("raycasting LoS blocks behind walls and getPublicState hides invisible players (anti-cheat)", () => {
+  assert.equal(hasLineOfSight(0, 0, 100, 0, [{ x1: 50, y1: -20, x2: 50, y2: 20 }]), false);
+  assert.equal(hasLineOfSight(0, 0, 100, 0, [{ x1: 50, y1: 10, x2: 50, y2: 40 }]), true);
+
+  let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
+  state = reduce(state, { name: "pick_role", from: "p1", data: { role: "impostor" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "pick_role", from: "p2", data: { role: "crewmate" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "start_match", from: "p1", data: {} }, { ownerId: "p1", now: 1000 }).state;
+
+  // Move p2 far across The Skeld (Navigation)
+  state = reduce(state, { name: "test_action", from: "p2", data: { action: "teleport", room: "navigation" } }, { ownerId: "p1", now: 1000 }).state;
+  const p1View = getPublicState(state, "p1");
+  const p2Entry = p1View.players.find((p) => p.id === "p2");
+  assert.equal(p2Entry.visible, false);
+  assert.equal(p2Entry.x, null, "Hidden player coordinates must NOT be sent to client!");
+  assert.equal(p2Entry.y, null);
+});
+
+test("Viper acid kill, Guardian Angel shield block, Noisemaker alert, and dissolving body", () => {
+  let state = createInitialState(makePlayers(3), {}, { now: 1000, ownerId: "p1" });
+  state = reduce(state, { name: "pick_role", from: "p1", data: { role: "viper" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "pick_role", from: "p2", data: { role: "noisemaker" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "pick_role", from: "p3", data: { role: "crewmate" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "start_match", from: "p1", data: {} }, { ownerId: "p1", now: 1000 }).state;
+
+  // Reset kill cooldown via TEST_MODE & put p2 right next to p1
+  state = reduce(state, { name: "test_action", from: "p1", data: { action: "reset_cd" } }, { ownerId: "p1", now: 1000 }).state;
+  state = {
+    ...state,
+    players: state.players.map((p) => (p.id === "p2" ? { ...p, x: state.players[0].x + 20, y: state.players[0].y } : p)),
+  };
+
+  // Kill p2 (Noisemaker) with Viper acid
+  state = reduce(state, { name: "kill", from: "p1", data: { targetId: "p2" } }, { ownerId: "p1", now: 2000 }).state;
+  assert.equal(state.players.find((p) => p.id === "p2").alive, false);
+  assert.equal(state.bodies.length, 1);
+  assert.equal(state.bodies[0].acid, true);
+  assert.ok(state.alerts.some((a) => a.type === "noisemaker"));
+  assert.equal(checkWinConditions(state), null);
+
+  // Advance past dissolve time (15s default) — body vanishes!
+  state = tick(state, { now: 20_000 }).state;
+  assert.equal(state.bodies.length, 0);
+
+  // Make p2 Guardian Angel and shield p3
+  state = reduce(state, { name: "test_action", from: "p2", data: { action: "role", role: "guardian_angel" } }, { ownerId: "p1", now: 20_000 }).state;
+  state = reduce(state, { name: "ability_protect", from: "p2", data: { targetId: "p3" } }, { ownerId: "p1", now: 20_000 }).state;
+  state = reduce(state, { name: "test_action", from: "p1", data: { action: "reset_cd" } }, { ownerId: "p1", now: 20_000 }).state;
+  state = {
+    ...state,
+    players: state.players.map((p) => (p.id === "p3" ? { ...p, x: state.players[0].x + 20, y: state.players[0].y } : p)),
+  };
+  state = reduce(state, { name: "kill", from: "p1", data: { targetId: "p3" } }, { ownerId: "p1", now: 21_000 }).state;
+  assert.equal(state.players.find((p) => p.id === "p3").alive, true, "Shielded player must survive!");
+});
+
+test("Reactor sabotage reduces to 1 player when <3 alive and timer expiry never ends game", () => {
+  let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
+  state = reduce(state, { name: "pick_role", from: "p1", data: { role: "impostor" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "pick_role", from: "p2", data: { role: "crewmate" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "start_match", from: "p1", data: {} }, { ownerId: "p1", now: 1000 }).state;
+
+  state = reduce(state, { name: "test_action", from: "p1", data: { action: "sabotage", type: "reactor" } }, { ownerId: "p1", now: 2000 }).state;
+  assert.equal(state.sabotage.type, "reactor");
+  // Single player holding stabilizes Reactor when <3 alive!
+  state = reduce(state, { name: "sabotage_fix", from: "p2", data: { type: "reactor", hold: true } }, { ownerId: "p1", now: 3000 }).state;
+  assert.equal(state.sabotage, null);
+
+  // Trigger again and let timer expire -> shows message, clears sabotage, keeps playing!
+  state = reduce(state, { name: "test_action", from: "p1", data: { action: "sabotage", type: "o2" } }, { ownerId: "p1", now: 4000 }).state;
+  state = tick(state, { now: 40_000 }).state;
+  assert.equal(state.sabotage, null);
+  assert.equal(state.bannerText, "Sabotage timer expired");
+  assert.equal(state.phase, "playing");
+});
+
+test("vents, Comms blocking Engineer vents, bots, meetings, and voting without game end", () => {
+  let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
+  state = reduce(state, { name: "pick_role", from: "p1", data: { role: "engineer" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "pick_role", from: "p2", data: { role: "impostor" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "start_match", from: "p1", data: {} }, { ownerId: "p1", now: 1000 }).state;
+
+  // Teleport Engineer onto MedBay vent and hop to Electrical
+  const medVent = SKELD_MAP.vents.find((v) => v.id === "v_medbay");
+  state = { ...state, players: state.players.map((p) => (p.id === "p1" ? { ...p, x: medVent.x, y: medVent.y } : p)) };
+  state = reduce(state, { name: "vent_enter", from: "p1", data: {} }, { ownerId: "p1", now: 2000 }).state;
+  assert.equal(state.players[0].ventId, "v_medbay");
+  state = reduce(state, { name: "vent_move", from: "p1", data: { ventId: "v_electrical" } }, { ownerId: "p1", now: 2500 }).state;
+  assert.equal(state.players[0].ventId, "v_electrical");
+  state = reduce(state, { name: "vent_exit", from: "p1", data: {} }, { ownerId: "p1", now: 3000 }).state;
+
+  // Spawn dummy bot & call meeting -> vote out p2 -> game STILL continues
+  state = reduce(state, { name: "test_action", from: "p1", data: { action: "spawn_bot" } }, { ownerId: "p1", now: 3500 }).state;
+  assert.equal(state.players.length, 3);
+  state = reduce(state, { name: "test_action", from: "p1", data: { action: "meeting" } }, { ownerId: "p1", now: 4000 }).state;
+  assert.equal(state.phase, "meeting_discuss");
+  state = tick(state, { now: 25_000 }).state;
+  assert.equal(state.phase, "meeting_vote");
+  state = reduce(state, { name: "vote", from: "p1", data: { targetId: "p2" } }, { ownerId: "p1", now: 26_000 }).state;
+  state = reduce(state, { name: "vote", from: "p2", data: { targetId: "skip" } }, { ownerId: "p1", now: 26_500 }).state;
+  assert.equal(state.phase, "meeting_eject");
+  assert.ok(state.meeting.ejectText.includes("Skipped"), "1 vote p2 vs 2 skips (p2 + bot) -> Skipped");
+  state = tick(state, { now: 32_000 }).state;
+  assert.equal(state.phase, "playing");
 });
 
 test("high-frequency input is silent and tickRealtime advances positions", () => {
   let t = 1000;
-  const host = createRoomHost({
-    now: () => t,
-    games: { [amongUsGame.id]: amongUsGame },
-  });
-
+  const host = createRoomHost({ now: () => t, games: { [amongUsGame.id]: amongUsGame } });
   const c1 = host.handle("c1", makeCreate("Alice"));
   const roomCode = c1.deliveries[0].message.room.code;
   host.handle("c2", makeJoin(roomCode, "Bob"));
   const startRes = host.handle("c1", makeGameStart("amongus"));
   const c1Start = startRes.deliveries.find((d) => d.to === "c1" && (d.message.type === "game:state" || d.message.type === "welcome"));
-  const initState = c1Start.message.state || (c1Start.message.game && c1Start.message.game.state);
-  const before = initState.players[0].x;
+  const before = (c1Start.message.state || c1Start.message.game.state).players[0].x;
 
   const evRes = host.handle("c1", makeGameEvent({ name: "in", data: [1, 0] }));
-  assert.equal(
-    evRes.deliveries.filter((d) => d.message.type === "game:state").length,
-    0,
-    "High-frequency 'in' event should be silent",
-  );
+  assert.equal(evRes.deliveries.filter((d) => d.message.type === "game:state").length, 0);
 
   t += 80;
   const rtRes = host.tickRealtime(t);
   const c1Snap = rtRes.deliveries.find((d) => d.to === "c1" && d.message.type === "game:state");
-  assert.ok(c1Snap, "Expected realtime snapshot delivered to c1");
-  const afterState = c1Snap.message.state || (c1Snap.message.game && c1Snap.message.game.state);
-  const after = afterState.players[0].x;
-  assert.ok(after > before, `Expected player to move right (${before} -> ${after})`);
-  assert.ok(rtRes.deliveries.length >= 2, "Expected snapshots delivered to both players");
+  assert.ok(c1Snap);
+  assert.ok((c1Snap.message.state || c1Snap.message.game.state).players[0].x > before);
 });

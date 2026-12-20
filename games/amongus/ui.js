@@ -1,56 +1,61 @@
 // Browser-only UI for Among Us (zero innerHTML, pure DOM creation).
-// Milestone 2: Dropship Lobby, Host Settings Laptop, Dress Area (18 colors, hats, outfits),
-// TEST_MODE role picker dropdown, client prediction, remote interpolation, desktop + mobile controls.
+// Full Milestones 2–9: smooth deadband prediction + remote velocity extrapolation,
+// Dropship Lobby, Rules Laptop, Dress Area, The Skeld, 2D raycast vision, all 18 tasks,
+// vents, cameras, Admin map, sabotages, meetings/voting, all 10 roles, and TEST_MODE Test Tools.
 
 import {
   BASE_MOVE_SPEED,
   COLORS,
   HATS,
   IMPOSTOR_ROLES,
+  IN_GAME_PICKABLE_ROLES,
+  KILL_DISTANCES,
   LOBBY_PICKABLE_ROLES,
   OUTFITS,
   ROLE_LABELS,
   SETTING_BOUNDS,
   TEST_MODE,
 } from "./config.js";
-import { LOBBY_MAP } from "./skeld-map.js";
-import { stepPosition } from "./rules.js";
-import { drawCharacterPreview, drawLobbyWorld } from "./renderer.js";
+import { LOBBY_MAP, SKELD_MAP, SKELD_ROOMS } from "./skeld-map.js";
+import { getActiveWallSegments, stepPosition } from "./rules.js";
+import { drawCharacterPreview, drawMinimap, drawWorld } from "./renderer.js";
+import { renderSabotageFix, renderTaskMiniGame } from "./tasks-ui.js";
 
 const DRESS_STORAGE_KEY = "gameroomio_amongus_dress_v1";
 
 function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
+  const n = document.createElement(tag);
+  if (className) n.className = className;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
 }
 
 function loadSavedDress() {
   try {
     const raw = window.localStorage.getItem(DRESS_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : null;
+    return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-function saveDress(dress) {
+function saveDress(d) {
   try {
-    window.localStorage.setItem(DRESS_STORAGE_KEY, JSON.stringify(dress));
+    window.localStorage.setItem(DRESS_STORAGE_KEY, JSON.stringify(d));
   } catch {
-    // ignore storage quota errors
+    // ignore
   }
 }
 
+function activeMapFor(state) {
+  return state && state.phase !== "lobby" ? SKELD_MAP : LOBBY_MAP;
+}
+
 export const amongUsUI = {
-  _container: null,
-  _api: null,
   _root: null,
   _canvas: null,
   _ctx: null,
+  _api: null,
   _state: null,
   _rafId: null,
   _lastFrameAt: 0,
@@ -59,20 +64,20 @@ export const amongUsUI = {
   _joyVec: [0, 0],
   _lastSentInput: [0, 0],
   _lastInputSentAt: 0,
-  _predPos: new Map(), // playerId -> { x, y, facing, moving }
-  _openModal: null, // null | "settings" | "dress"
-  _settingsTab: "game", // "game" | "crew" | "imp"
+  _predPos: new Map(), // id -> { x, y, vx, vy, facing, moving }
+  _openModal: null, // null | "settings" | "dress" | "task" | "sab_fix" | "sab_pick" | "cams" | "admin" | "map" | "vitals" | "ability" | "meeting"
+  _modalPayload: null,
+  _settingsTab: "game",
+  _testDrawerOpen: false,
   _appliedSavedDress: false,
+  _lastPhase: null,
   _refs: {},
-  _keyDownHandler: null,
-  _keyUpHandler: null,
-  _resizeHandler: null,
 
   mount(container, api) {
     this.unmount();
-    this._container = container;
     this._api = api;
     this._appliedSavedDress = false;
+    this._lastPhase = null;
 
     const root = el("div", "au-root");
     const canvas = el("canvas", "au-canvas");
@@ -82,12 +87,13 @@ export const amongUsUI = {
     const hudTop = el("div", "au-hud-top");
     const leftGroup = el("div", "au-hud-group");
     const phasePill = el("span", "au-pill", "Dropship Lobby");
-    const countPill = el("span", "au-pill", "0 players");
-    leftGroup.append(phasePill, countPill);
+    const taskbarWrap = el("div", "au-taskbar-wrap au-hidden");
+    const taskbarFill = el("div", "au-taskbar-fill");
+    const taskbarLabel = el("span", "au-taskbar-label", "TASKS");
+    taskbarWrap.append(taskbarFill, taskbarLabel);
+    leftGroup.append(phasePill, taskbarWrap);
 
     const rightGroup = el("div", "au-hud-group");
-
-    // TEST_MODE role picker visible to every player in the lobby
     let testPickerWrap = null;
     let roleSelect = null;
     if (TEST_MODE) {
@@ -95,13 +101,11 @@ export const amongUsUI = {
       testPickerWrap.appendChild(el("span", "", "TEST Role:"));
       roleSelect = el("select", "au-test-select");
       for (const r of LOBBY_PICKABLE_ROLES) {
-        const opt = el("option", "", ROLE_LABELS[r] || r);
-        opt.value = r;
-        roleSelect.appendChild(opt);
+        const o = el("option", "", ROLE_LABELS[r] || r);
+        o.value = r;
+        roleSelect.appendChild(o);
       }
-      roleSelect.addEventListener("change", () => {
-        this._send("pick_role", { role: roleSelect.value });
-      });
+      roleSelect.addEventListener("change", () => this._send("pick_role", { role: roleSelect.value }));
       testPickerWrap.appendChild(roleSelect);
       rightGroup.appendChild(testPickerWrap);
     }
@@ -114,6 +118,19 @@ export const amongUsUI = {
     dressBtn.type = "button";
     dressBtn.addEventListener("click", () => this._toggleModal("dress"));
 
+    const mapBtn = el("button", "au-btn au-hidden", "Map");
+    mapBtn.type = "button";
+    mapBtn.addEventListener("click", () => this._toggleModal("map"));
+
+    const testToggleBtn = TEST_MODE ? el("button", "au-btn au-btn-warn au-hidden", "Test Tools") : null;
+    if (testToggleBtn) {
+      testToggleBtn.type = "button";
+      testToggleBtn.addEventListener("click", () => {
+        this._testDrawerOpen = !this._testDrawerOpen;
+        this._refs.testDrawer.classList.toggle("au-hidden", !this._testDrawerOpen);
+      });
+    }
+
     const startBtn = el("button", "au-btn au-btn-primary", "Start Game");
     startBtn.type = "button";
     startBtn.addEventListener("click", () => this._send("start_match", {}));
@@ -122,11 +139,27 @@ export const amongUsUI = {
     returnLobbyBtn.type = "button";
     returnLobbyBtn.addEventListener("click", () => this._send("return_lobby", {}));
 
-    rightGroup.append(rulesBtn, dressBtn, startBtn, returnLobbyBtn);
+    rightGroup.append(rulesBtn, dressBtn, mapBtn);
+    if (testToggleBtn) rightGroup.appendChild(testToggleBtn);
+    rightGroup.append(startBtn, returnLobbyBtn);
     hudTop.append(leftGroup, rightGroup);
     root.appendChild(hudTop);
 
-    // Bottom HUD (joystick + Use button)
+    // Floating Task List + Sabotage Banner
+    const taskList = el("div", "au-tasklist au-hidden");
+    const sabBanner = el("div", "au-sab-banner au-hidden");
+    root.append(taskList, sabBanner);
+
+    // Collapsible TEST_MODE drawer
+    const testDrawer = el("div", "au-test-drawer au-hidden");
+    if (TEST_MODE) this._buildTestDrawer(testDrawer);
+    root.appendChild(testDrawer);
+
+    // Vent hop bar
+    const ventBar = el("div", "au-vent-bar au-hidden");
+    root.appendChild(ventBar);
+
+    // Bottom HUD: virtual joystick + action buttons
     const hudBottom = el("div", "au-hud-bottom");
     const joystick = el("div", "au-joystick");
     const knob = el("div", "au-joystick-knob");
@@ -134,23 +167,27 @@ export const amongUsUI = {
     this._bindJoystick(joystick, knob);
 
     const actionBtns = el("div", "au-action-btns");
-    const useBtn = el("button", "au-btn au-use-btn", "USE");
-    useBtn.type = "button";
+    const mkBtn = (label, cls, fn) => {
+      const b = el("button", `au-btn au-act-btn ${cls || ""}`, label);
+      b.type = "button";
+      b.addEventListener("click", fn);
+      return b;
+    };
+    const abilityBtn = mkBtn("ABILITY", "au-btn-accent au-hidden", () => this._onAbility());
+    const sabBtn = mkBtn("SABOTAGE", "au-btn-warn au-hidden", () => this._toggleModal("sab_pick"));
+    const ventBtn = mkBtn("VENT", "au-hidden", () => this._onVent());
+    const killBtn = mkBtn("KILL", "au-btn-danger au-hidden", () => this._onKill());
+    const reportBtn = mkBtn("REPORT", "au-btn-danger au-hidden", () => this._onReport());
+    const useBtn = mkBtn("USE", "au-btn-accent", () => this._tryInteract());
     useBtn.disabled = true;
-    useBtn.addEventListener("click", () => this._tryInteract());
-    actionBtns.appendChild(useBtn);
 
+    actionBtns.append(abilityBtn, sabBtn, ventBtn, killBtn, reportBtn, useBtn);
     hudBottom.append(joystick, actionBtns);
     root.appendChild(hudBottom);
 
-    // Match placeholder banner (Milestone 3 adds The Skeld)
-    const matchBanner = el("div", "au-match-banner au-hidden");
-    root.appendChild(matchBanner);
-
-    // Modal backdrop container
     const modalBackdrop = el("div", "au-modal-backdrop au-hidden");
     modalBackdrop.addEventListener("click", (e) => {
-      if (e.target === modalBackdrop) this._closeModal();
+      if (e.target === modalBackdrop && this._openModal !== "meeting") this._closeModal();
     });
     root.appendChild(modalBackdrop);
 
@@ -160,16 +197,11 @@ export const amongUsUI = {
     this._canvas = canvas;
     this._ctx = canvas.getContext("2d");
     this._refs = {
-      phasePill,
-      countPill,
-      testPickerWrap,
-      roleSelect,
-      rulesBtn,
-      dressBtn,
-      startBtn,
-      returnLobbyBtn,
-      useBtn,
-      matchBanner,
+      phasePill, taskbarWrap, taskbarFill, taskbarLabel,
+      testPickerWrap, roleSelect, rulesBtn, dressBtn, mapBtn,
+      testToggleBtn, startBtn, returnLobbyBtn,
+      taskList, sabBanner, testDrawer, ventBar,
+      abilityBtn, sabBtn, ventBtn, killBtn, reportBtn, useBtn,
       modalBackdrop,
     };
 
@@ -178,29 +210,23 @@ export const amongUsUI = {
     window.addEventListener("resize", this._resizeHandler);
 
     this._keyDownHandler = (e) => {
-      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA")) {
-        return;
-      }
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
       const k = e.key.toLowerCase();
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) {
         this._keys.add(k);
         if (k.startsWith("arrow")) e.preventDefault();
-      } else if (k === "e") {
-        this._tryInteract();
-      } else if (k === "escape" && this._openModal) {
-        this._closeModal();
-      }
+      } else if (k === "e") this._tryInteract();
+      else if (k === "r") this._onReport();
+      else if (k === "q") this._onKill();
+      else if (k === "m" && this._state && this._state.phase === "playing") this._toggleModal("map");
+      else if (k === "escape" && this._openModal && this._openModal !== "meeting") this._closeModal();
     };
-    this._keyUpHandler = (e) => {
-      this._keys.delete(e.key.toLowerCase());
-    };
+    this._keyUpHandler = (e) => this._keys.delete(e.key.toLowerCase());
     window.addEventListener("keydown", this._keyDownHandler);
     window.addEventListener("keyup", this._keyUpHandler);
 
     const view = api && typeof api.getView === "function" ? api.getView() : null;
-    if (view && view.game && view.game.state) {
-      this.update(view.game.state);
-    }
+    if (view && view.game && view.game.state) this.update(view.game.state);
 
     this._lastFrameAt = performance.now();
     const loop = (ts) => {
@@ -212,36 +238,47 @@ export const amongUsUI = {
 
   update(state) {
     if (!state || !this._root) return;
+    const prevPhase = this._lastPhase;
+    this._lastPhase = state.phase;
     this._state = state;
 
-    // Seed or update interpolation/prediction targets
+    const phaseChanged = prevPhase && prevPhase !== state.phase;
+
+    // Seed / deadband-reconcile positions (FIXES jitter/rubber-banding!)
     for (const p of state.players) {
+      if (p.x === null || p.y === null) continue;
       const existing = this._predPos.get(p.id);
-      if (!existing) {
-        this._predPos.set(p.id, { x: p.x, y: p.y, facing: p.facing, moving: p.moving });
+      if (!existing || phaseChanged) {
+        this._predPos.set(p.id, { x: p.x, y: p.y, vx: p.vx || 0, vy: p.vy || 0, facing: p.facing, moving: p.moving });
       } else if (p.id === state.youId) {
-        // Gentle reconciliation for local player prediction
         const dist = Math.hypot(p.x - existing.x, p.y - existing.y);
-        if (dist > 45) {
+        // Only hard-snap on teleport/spawn/collision mismatch (> 130px).
+        // Deadband below 55px prevents fighting local prediction on normal network ping!
+        if (dist > 130) {
           existing.x = p.x;
           existing.y = p.y;
-        } else {
-          existing.x += (p.x - existing.x) * 0.2;
-          existing.y += (p.y - existing.y) * 0.2;
+        } else if (dist > 55) {
+          existing.x += (p.x - existing.x) * 0.12;
+          existing.y += (p.y - existing.y) * 0.12;
         }
+      } else {
+        existing.targetX = p.x;
+        existing.targetY = p.y;
+        existing.vx = p.vx || 0;
+        existing.vy = p.vy || 0;
+        existing.facing = p.facing;
+        existing.moving = p.moving;
       }
     }
 
-    // Apply saved localStorage customization once on join (if color is free)
+    // Apply saved dress once on lobby entry
     if (!this._appliedSavedDress && state.phase === "lobby") {
       this._appliedSavedDress = true;
       const saved = loadSavedDress();
       if (saved) {
         const patch = {};
-        const takenByOther = state.players.some((o) => o.id !== state.youId && o.color === saved.color);
-        if (saved.color && !takenByOther && COLORS.some((c) => c.id === saved.color)) {
-          patch.color = saved.color;
-        }
+        const taken = state.players.some((o) => o.id !== state.youId && o.color === saved.color);
+        if (saved.color && !taken && COLORS.some((c) => c.id === saved.color)) patch.color = saved.color;
         if (saved.hat && HATS.some((h) => h.id === saved.hat)) patch.hat = saved.hat;
         if (saved.outfit && OUTFITS.some((o) => o.id === saved.outfit)) patch.outfit = saved.outfit;
         if (Object.keys(patch).length > 0) this._send("set_dress", patch);
@@ -250,19 +287,24 @@ export const amongUsUI = {
 
     const isHost = state.ownerId === state.youId;
     const isLobby = state.phase === "lobby";
+    const isMeeting = state.phase.startsWith("meeting_");
     const you = state.players.find((p) => p.id === state.youId);
-
-    this._refs.countPill.textContent = `${state.players.length} / 16 players`;
+    const myRole = (you && you.role) || "crewmate";
+    const isImp = IMPOSTOR_ROLES.includes(myRole);
 
     if (isLobby) {
-      this._refs.phasePill.textContent = "Dropship Lobby";
+      this._refs.phasePill.textContent = `Dropship Lobby (${state.players.length}/16)`;
       this._refs.phasePill.className = "au-pill";
+      this._refs.taskbarWrap.classList.add("au-hidden");
+      this._refs.taskList.classList.add("au-hidden");
       this._refs.rulesBtn.classList.remove("au-hidden");
       this._refs.dressBtn.classList.remove("au-hidden");
+      this._refs.mapBtn.classList.add("au-hidden");
       this._refs.startBtn.classList.toggle("au-hidden", !isHost);
       this._refs.startBtn.disabled = !isHost || state.players.length < 2;
       this._refs.returnLobbyBtn.classList.add("au-hidden");
-      this._refs.matchBanner.classList.add("au-hidden");
+      if (this._refs.testToggleBtn) this._refs.testToggleBtn.classList.add("au-hidden");
+      this._refs.testDrawer.classList.add("au-hidden");
       if (this._refs.testPickerWrap) {
         this._refs.testPickerWrap.classList.remove("au-hidden");
         if (you && you.pickedRole && this._refs.roleSelect.value !== you.pickedRole) {
@@ -270,61 +312,75 @@ export const amongUsUI = {
         }
       }
     } else {
-      const myRole = (you && you.role) || "crewmate";
-      const isImp = IMPOSTOR_ROLES.includes(myRole);
-      this._refs.phasePill.textContent = `Role: ${ROLE_LABELS[myRole] || myRole}`;
+      this._refs.phasePill.textContent = `${ROLE_LABELS[myRole] || myRole}${you && !you.alive ? " (Ghost)" : ""}`;
       this._refs.phasePill.className = isImp ? "au-pill au-pill-role-imp" : "au-pill au-pill-role-crew";
       this._refs.rulesBtn.classList.add("au-hidden");
       this._refs.dressBtn.classList.add("au-hidden");
+      this._refs.mapBtn.classList.remove("au-hidden");
       this._refs.startBtn.classList.add("au-hidden");
       this._refs.returnLobbyBtn.classList.toggle("au-hidden", !isHost);
       if (this._refs.testPickerWrap) this._refs.testPickerWrap.classList.add("au-hidden");
-      if (this._openModal) this._closeModal();
+      if (this._refs.testToggleBtn) this._refs.testToggleBtn.classList.remove("au-hidden");
 
-      const teammates = state.players
-        .filter((p) => p.isImpostorTeam && p.id !== state.youId)
-        .map((p) => p.name);
-      let msg = `Match #${state.matchNumber} started! Assigned role: ${ROLE_LABELS[myRole] || myRole}.`;
-      if (isImp && teammates.length > 0) {
-        msg += ` Fellow Impostor(s): ${teammates.join(", ")}.`;
+      // Task bar
+      if (state.taskProgress) {
+        this._refs.taskbarWrap.classList.remove("au-hidden");
+        const pct = Math.round(state.taskProgress.ratio * 100);
+        this._refs.taskbarFill.style.width = `${pct}%`;
+        this._refs.taskbarLabel.textContent = `TASKS ${pct}%`;
+      } else {
+        this._refs.taskbarWrap.classList.add("au-hidden");
       }
-      msg += " (Milestone 3 adds The Skeld map & full match loop.)";
-      this._refs.matchBanner.textContent = msg;
-      this._refs.matchBanner.classList.remove("au-hidden");
+
+      // Floating task list
+      this._renderTaskList(state, isImp);
     }
 
-    // Re-render open modal so synced settings/taken colors stay live
-    if (this._openModal === "settings") this._renderSettingsModal();
-    if (this._openModal === "dress") this._renderDressModal();
+    // Sabotage or system banner
+    if (state.sabotage) {
+      const rem = state.sabotage.endsAt > 0 ? ` (${Math.ceil(state.sabotage.remainMs / 1000)}s)` : "";
+      this._refs.sabBanner.textContent = `SABOTAGE: ${state.sabotage.type.toUpperCase()}${rem}`;
+      this._refs.sabBanner.classList.remove("au-hidden");
+    } else if (state.bannerText) {
+      this._refs.sabBanner.textContent = state.bannerText;
+      this._refs.sabBanner.classList.remove("au-hidden");
+    } else {
+      this._refs.sabBanner.classList.add("au-hidden");
+    }
+
+    // Meeting auto-open / auto-close
+    if (isMeeting && state.meeting) {
+      this._openModal = "meeting";
+      this._refs.modalBackdrop.classList.remove("au-hidden");
+      this._renderMeetingModal();
+    } else if (this._openModal === "meeting") {
+      this._closeModal();
+    } else if (this._openModal === "settings") {
+      this._renderSettingsModal();
+    } else if (this._openModal === "dress") {
+      this._renderDressModal();
+    } else if (this._openModal === "admin") {
+      this._renderAdminModal();
+    } else if (this._openModal === "vitals") {
+      this._renderVitalsModal();
+    }
+
+    // Vent hop bar
+    this._renderVentBar(you);
   },
 
   unmount() {
-    if (this._rafId) {
-      window.cancelAnimationFrame(this._rafId);
-      this._rafId = null;
-    }
-    if (this._keyDownHandler) {
-      window.removeEventListener("keydown", this._keyDownHandler);
-      this._keyDownHandler = null;
-    }
-    if (this._keyUpHandler) {
-      window.removeEventListener("keyup", this._keyUpHandler);
-      this._keyUpHandler = null;
-    }
-    if (this._resizeHandler) {
-      window.removeEventListener("resize", this._resizeHandler);
-      this._resizeHandler = null;
-    }
+    if (this._rafId) window.cancelAnimationFrame(this._rafId);
+    this._rafId = null;
+    if (this._keyDownHandler) window.removeEventListener("keydown", this._keyDownHandler);
+    if (this._keyUpHandler) window.removeEventListener("keyup", this._keyUpHandler);
+    if (this._resizeHandler) window.removeEventListener("resize", this._resizeHandler);
     this._keys.clear();
     this._joyVec = [0, 0];
     this._predPos.clear();
     this._openModal = null;
-    if (this._root && this._root.parentNode) {
-      this._root.parentNode.removeChild(this._root);
-    }
+    if (this._root && this._root.parentNode) this._root.parentNode.removeChild(this._root);
     this._root = null;
-    this._canvas = null;
-    this._ctx = null;
   },
 
   _send(name, data) {
@@ -335,9 +391,9 @@ export const amongUsUI = {
 
   _resizeCanvas() {
     if (!this._canvas || !this._root) return;
-    const rect = this._root.getBoundingClientRect();
-    const w = Math.max(320, Math.floor(rect.width));
-    const h = Math.max(300, Math.floor(rect.height));
+    const r = this._root.getBoundingClientRect();
+    const w = Math.max(320, Math.floor(r.width));
+    const h = Math.max(300, Math.floor(r.height));
     if (this._canvas.width !== w || this._canvas.height !== h) {
       this._canvas.width = w;
       this._canvas.height = h;
@@ -346,44 +402,25 @@ export const amongUsUI = {
 
   _bindJoystick(joystick, knob) {
     let activeId = null;
-    const maxR = 38;
-
-    const updateFromPointer = (clientX, clientY) => {
+    const maxR = 36;
+    const update = (cx, cy) => {
       const r = joystick.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      let dx = clientX - cx;
-      let dy = clientY - cy;
+      let dx = cx - (r.left + r.width / 2);
+      let dy = cy - (r.top + r.height / 2);
       const d = Math.hypot(dx, dy);
-      if (d > maxR) {
-        dx = (dx / d) * maxR;
-        dy = (dy / d) * maxR;
-      }
+      if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
       this._joyVec = [dx / maxR, dy / maxR];
     };
-
-    const reset = () => {
-      activeId = null;
-      knob.style.transform = "translate(0px, 0px)";
-      this._joyVec = [0, 0];
-    };
-
-    joystick.addEventListener("pointerdown", (e) => {
-      activeId = e.pointerId;
-      joystick.setPointerCapture(e.pointerId);
-      updateFromPointer(e.clientX, e.clientY);
-    });
-    joystick.addEventListener("pointermove", (e) => {
-      if (e.pointerId !== activeId) return;
-      updateFromPointer(e.clientX, e.clientY);
-    });
+    const reset = () => { activeId = null; knob.style.transform = "translate(0px,0px)"; this._joyVec = [0, 0]; };
+    joystick.addEventListener("pointerdown", (e) => { activeId = e.pointerId; joystick.setPointerCapture(e.pointerId); update(e.clientX, e.clientY); });
+    joystick.addEventListener("pointermove", (e) => { if (e.pointerId === activeId) update(e.clientX, e.clientY); });
     joystick.addEventListener("pointerup", reset);
     joystick.addEventListener("pointercancel", reset);
   },
 
   _currentInput() {
-    if (this._openModal) return [0, 0];
+    if (this._openModal && this._openModal !== "map") return [0, 0];
     let dx = this._joyVec[0];
     let dy = this._joyVec[1];
     if (this._keys.has("a") || this._keys.has("arrowleft")) dx -= 1;
@@ -391,70 +428,48 @@ export const amongUsUI = {
     if (this._keys.has("w") || this._keys.has("arrowup")) dy -= 1;
     if (this._keys.has("s") || this._keys.has("arrowdown")) dy += 1;
     const len = Math.hypot(dx, dy);
-    if (len > 1) {
-      dx /= len;
-      dy /= len;
-    }
+    if (len > 1) { dx /= len; dy /= len; }
     return [Math.round(dx * 100) / 100, Math.round(dy * 100) / 100];
-  },
-
-  _nearestStation(x, y) {
-    if (!this._state || this._state.phase !== "lobby") return null;
-    let best = null;
-    let bestDist = Infinity;
-    for (const st of LOBBY_MAP.stations) {
-      const d = Math.hypot(st.x - x, st.y - y);
-      if (d <= st.radius && d < bestDist) {
-        best = st;
-        bestDist = d;
-      }
-    }
-    return best;
-  },
-
-  _tryInteract() {
-    if (!this._state || this._state.phase !== "lobby") return;
-    if (this._openModal) return;
-    const local = this._predPos.get(this._state.youId);
-    if (!local) return;
-    const st = this._nearestStation(local.x, local.y);
-    if (!st) return;
-    if (st.type === "rules_laptop") this._toggleModal("settings");
-    if (st.type === "dress_area") this._toggleModal("dress");
   },
 
   _onFrame(ts) {
     const dt = Math.min(0.05, Math.max(0.001, (ts - this._lastFrameAt) / 1000));
     this._lastFrameAt = ts;
     this._animT += dt;
-
     if (!this._state || !this._ctx || !this._canvas) return;
-    const state = this._state;
-    const [dx, dy] = this._currentInput();
 
-    // Send input vector when changed or periodically while holding movement
-    const changed =
-      Math.abs(dx - this._lastSentInput[0]) > 0.04 ||
-      Math.abs(dy - this._lastSentInput[1]) > 0.04;
+    const state = this._state;
+    const map = activeMapFor(state);
+    const you = state.players.find((p) => p.id === state.youId);
+    const [dx, dy] = this._currentInput();
     const isMoving = Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01;
-    if (changed || (isMoving && ts - this._lastInputSentAt > 120)) {
+    const canMove = (state.phase === "lobby" || state.phase === "playing") && (!you || (!you.ventId && !you.watchingCams));
+
+    // Send input only when changed (or light 250ms heartbeat while moving)
+    const changed = Math.abs(dx - this._lastSentInput[0]) > 0.05 || Math.abs(dy - this._lastSentInput[1]) > 0.05;
+    if (canMove && (changed || (isMoving && ts - this._lastInputSentAt > 250))) {
       this._lastSentInput = [dx, dy];
       this._lastInputSentAt = ts;
       this._send("in", [dx, dy]);
     }
 
-    // Client-side prediction for self + smooth interpolation for others
+    const closedDoors = state.closedDoorIds
+      ? (map.doors || []).filter((d) => state.closedDoorIds.includes(d.id))
+      : [];
+    const activeSegments = state.phase === "playing" ? getActiveWallSegments(map, closedDoors) : [];
     const speedPx = BASE_MOVE_SPEED * (state.settings.playerSpeed || 1.25);
+
     const renderPlayers = state.players.map((p) => {
+      if (p.x === null || p.y === null) return p;
       let pos = this._predPos.get(p.id);
       if (!pos) {
-        pos = { x: p.x, y: p.y, facing: p.facing, moving: p.moving };
+        pos = { x: p.x, y: p.y, targetX: p.x, targetY: p.y, vx: 0, vy: 0, facing: p.facing, moving: p.moving };
         this._predPos.set(p.id, pos);
       }
 
       if (p.id === state.youId) {
-        if (isMoving) {
-          const step = stepPosition(pos.x, pos.y, dx, dy, speedPx, dt, LOBBY_MAP, false);
+        if (canMove && isMoving) {
+          const step = stepPosition(pos.x, pos.y, dx, dy, speedPx, dt, map, Boolean((TEST_MODE && p.noclip) || !p.alive), closedDoors);
           pos.x = step.x;
           pos.y = step.y;
           pos.facing = dx < -0.05 ? -1 : dx > 0.05 ? 1 : pos.facing;
@@ -463,302 +478,671 @@ export const amongUsUI = {
           pos.moving = false;
         }
       } else {
-        const lerp = Math.min(1, dt * 14);
-        pos.x += (p.x - pos.x) * lerp;
-        pos.y += (p.y - pos.y) * lerp;
+        // Velocity extrapolation + smooth exponential damping
+        const tx = (pos.targetX ?? p.x) + (pos.vx || 0) * dt * 0.4;
+        const ty = (pos.targetY ?? p.y) + (pos.vy || 0) * dt * 0.4;
+        const alpha = 1 - Math.exp(-16 * dt);
+        pos.x += (tx - pos.x) * alpha;
+        pos.y += (ty - pos.y) * alpha;
         pos.facing = p.facing;
         pos.moving = p.moving;
       }
-
       return { ...p, x: pos.x, y: pos.y, facing: pos.facing, moving: pos.moving };
     });
 
-    const selfPos = this._predPos.get(state.youId) || { x: LOBBY_MAP.width / 2, y: LOBBY_MAP.height / 2 };
-    const camera = { x: selfPos.x, y: selfPos.y };
+    const selfPos = this._predPos.get(state.youId) || { x: map.width / 2, y: map.height / 2 };
+    const near = this._findNearestInteractable(map, state, you, selfPos);
+    this._updateActionButtons(state, you, selfPos, near);
 
-    const nearStation = this._nearestStation(selfPos.x, selfPos.y);
-    this._refs.useBtn.disabled = !nearStation;
-    this._refs.useBtn.textContent = nearStation ? nearStation.label.toUpperCase() : "USE";
+    drawWorld(this._ctx, this._canvas, map, state, renderPlayers, selfPos, this._animT, {
+      highlightId: near ? near.id : null,
+      activeSegments,
+      now: Date.now(),
+    });
+  },
 
-    drawLobbyWorld(
-      this._ctx,
-      this._canvas,
-      LOBBY_MAP,
-      renderPlayers,
-      camera,
-      this._animT,
-      nearStation ? nearStation.id : null,
+  _findNearestInteractable(map, state, you, selfPos) {
+    if (!you) return null;
+    let best = null;
+    let bestD = Infinity;
+    const consider = (item, distLimit, kind) => {
+      const d = Math.hypot(item.x - selfPos.x, item.y - selfPos.y);
+      if (d <= distLimit && d < bestD) { best = { ...item, interactKind: kind }; bestD = d; }
+    };
+    if (state.phase === "lobby") {
+      for (const st of map.stations) consider(st, st.radius, "station");
+      return best;
+    }
+    if (state.phase !== "playing") return null;
+
+    // Tasks assigned to viewer
+    const myTaskIds = new Set((state.tasks || []).filter((t) => !t.done).map((t) => t.id));
+    for (const t of map.tasks || []) {
+      if (myTaskIds.has(t.id)) consider(t, 76, "task");
+    }
+    // Stations (emergency, cams, admin, sabotage fix)
+    for (const st of map.stations || []) {
+      const isSab =
+        state.sabotage &&
+        ((st.type === "fix_lights" && state.sabotage.type === "lights") ||
+          (st.type === "fix_comms" && state.sabotage.type === "comms") ||
+          (st.type === "fix_reactor" && state.sabotage.type === "reactor") ||
+          (st.type === "fix_o2" && state.sabotage.type === "o2"));
+      if (isSab || st.type === "emergency" || st.type === "cameras" || st.type === "admin") {
+        consider(st, st.radius, "station");
+      }
+    }
+    return best;
+  },
+
+  _updateActionButtons(state, you, selfPos, near) {
+    const isPlaying = state.phase === "playing";
+    const myRole = (you && you.role) || "crewmate";
+    const isImp = IMPOSTOR_ROLES.includes(myRole);
+
+    this._refs.useBtn.disabled = !near;
+    this._refs.useBtn.textContent = near ? (near.label || near.title || "USE").toUpperCase() : "USE";
+
+    this._refs.killBtn.classList.toggle("au-hidden", !(isPlaying && isImp && you && you.alive));
+    this._refs.sabBtn.classList.toggle("au-hidden", !(isPlaying && isImp));
+    this._refs.ventBtn.classList.toggle("au-hidden", !(isPlaying && you && you.alive && (isImp || myRole === "engineer")));
+    this._refs.reportBtn.classList.toggle("au-hidden", !(isPlaying && you && you.alive));
+
+    const hasAbility = isPlaying && you && ["scientist", "tracker", "guardian_angel", "shapeshifter", "phantom"].includes(myRole);
+    this._refs.abilityBtn.classList.toggle("au-hidden", !hasAbility);
+
+    if (isPlaying && you) {
+      // Kill range check + cooldown label
+      const killRange = KILL_DISTANCES[state.settings.killDistance] || 92;
+      const hasTarget = state.players.some(
+        (p) => p.alive && p.id !== you.id && !p.isImpostorTeam && p.x !== null && Math.hypot(p.x - selfPos.x, p.y - selfPos.y) <= killRange + 14,
+      );
+      const kcd = Math.ceil((you.killCdMs || 0) / 1000);
+      this._refs.killBtn.disabled = kcd > 0 || !hasTarget || Boolean(you.ventId);
+      this._refs.killBtn.textContent = kcd > 0 ? `KILL (${kcd}s)` : "KILL";
+
+      // Report check
+      const hasBody = (state.bodies || []).some((b) => Math.hypot(b.x - selfPos.x, b.y - selfPos.y) <= 115);
+      this._refs.reportBtn.disabled = !hasBody;
+
+      // Vent check
+      const nearVent = SKELD_MAP.vents.some((v) => Math.hypot(v.x - selfPos.x, v.y - selfPos.y) <= 72);
+      const vcd = Math.ceil((you.ventCdMs || 0) / 1000);
+      this._refs.ventBtn.disabled = !you.ventId && (!nearVent || vcd > 0);
+      this._refs.ventBtn.textContent = you.ventId ? "EXIT VENT" : vcd > 0 ? `VENT (${vcd}s)` : "VENT";
+
+      // Ability label
+      const labels = { scientist: "VITALS", tracker: "TRACK", guardian_angel: "SHIELD", shapeshifter: "SHIFT", phantom: "VANISH" };
+      this._refs.abilityBtn.textContent = labels[myRole] || "ABILITY";
+    }
+  },
+
+  _tryInteract() {
+    if (!this._state || !this._refs.useBtn || this._refs.useBtn.disabled) return;
+    const map = activeMapFor(this._state);
+    const you = this._state.players.find((p) => p.id === this._state.youId);
+    const selfPos = this._predPos.get(this._state.youId);
+    if (!you || !selfPos) return;
+    const near = this._findNearestInteractable(map, this._state, you, selfPos);
+    if (!near) return;
+
+    if (near.interactKind === "task") {
+      this._send("task_start", { taskId: near.id });
+      this._openModal = "task";
+      this._modalPayload = near;
+      this._refs.modalBackdrop.classList.remove("au-hidden");
+      renderTaskMiniGame(
+        this._refs.modalBackdrop,
+        near,
+        (taskId) => { this._send("task_complete", { taskId }); this._closeModal(); },
+        () => this._closeModal(),
+      );
+      return;
+    }
+
+    if (near.type === "rules_laptop") this._toggleModal("settings");
+    else if (near.type === "dress_area") this._toggleModal("dress");
+    else if (near.type === "emergency") this._send("emergency", {});
+    else if (near.type === "cameras") { this._send("watch_cams", { active: true }); this._toggleModal("cams"); }
+    else if (near.type === "admin") this._toggleModal("admin");
+    else if (near.type && near.type.startsWith("fix_") && this._state.sabotage) {
+      this._openModal = "sab_fix";
+      this._refs.modalBackdrop.classList.remove("au-hidden");
+      renderSabotageFix(
+        this._refs.modalBackdrop,
+        this._state.sabotage,
+        near.id,
+        (payload) => this._send("sabotage_fix", payload),
+        () => this._closeModal(),
+      );
+    }
+  },
+
+  _onKill() {
+    const state = this._state;
+    const selfPos = this._predPos.get(state.youId);
+    if (!selfPos) return;
+    const range = KILL_DISTANCES[state.settings.killDistance] || 92;
+    const target = state.players.find(
+      (p) => p.alive && p.id !== state.youId && !p.isImpostorTeam && p.x !== null && Math.hypot(p.x - selfPos.x, p.y - selfPos.y) <= range + 14,
     );
+    if (target) this._send("kill", { targetId: target.id });
+  },
+
+  _onReport() {
+    const state = this._state;
+    const selfPos = this._predPos.get(state.youId);
+    if (!selfPos) return;
+    const body = (state.bodies || []).find((b) => Math.hypot(b.x - selfPos.x, b.y - selfPos.y) <= 115);
+    if (body) this._send("report", { bodyId: body.id });
+  },
+
+  _onVent() {
+    const you = this._state.players.find((p) => p.id === this._state.youId);
+    if (!you) return;
+    if (you.ventId) this._send("vent_exit", {});
+    else this._send("vent_enter", {});
+  },
+
+  _onAbility() {
+    const you = this._state.players.find((p) => p.id === this._state.youId);
+    if (!you) return;
+    if (you.role === "scientist") {
+      this._send("ability_vitals", { active: true });
+      this._toggleModal("vitals");
+    } else if (you.role === "phantom") {
+      this._send("ability_vanish", {});
+    } else {
+      this._toggleModal("ability");
+    }
+  },
+
+  _renderVentBar(you) {
+    const bar = this._refs.ventBar;
+    bar.textContent = "";
+    if (!you || !you.ventId || this._state.phase !== "playing") {
+      bar.classList.add("au-hidden");
+      return;
+    }
+    const cur = SKELD_MAP.vents.find((v) => v.id === you.ventId);
+    if (!cur) return;
+    bar.classList.remove("au-hidden");
+    for (const lid of cur.links) {
+      const dest = SKELD_MAP.vents.find((v) => v.id === lid);
+      const b = el("button", "au-btn au-btn-accent", `→ ${dest ? dest.room.replace("_", " ") : lid}`);
+      b.type = "button";
+      b.addEventListener("click", () => this._send("vent_move", { ventId: lid }));
+      bar.appendChild(b);
+    }
+  },
+
+  _renderTaskList(state, isImp) {
+    const box = this._refs.taskList;
+    box.textContent = "";
+    if (state.phase !== "playing") { box.classList.add("au-hidden"); return; }
+    box.classList.remove("au-hidden");
+    if (state.sabotage && state.sabotage.type === "comms" && !isImp) {
+      box.appendChild(el("div", "", "Comms Sabotaged!"));
+      return;
+    }
+    box.appendChild(el("div", "au-role-section-title", isImp ? "Fake Tasks" : "Tasks"));
+    for (const t of state.tasks || []) {
+      const def = SKELD_MAP.tasks.find((d) => d.id === t.id);
+      if (!def) continue;
+      box.appendChild(el("div", `au-tasklist-item${t.done ? " is-done" : ""}`, `${def.room.replace("_", " ")}: ${def.title}`));
+    }
+  },
+
+  _buildTestDrawer(drawer) {
+    drawer.textContent = "";
+    drawer.appendChild(el("div", "au-role-section-title", "TEST_MODE Tools"));
+
+    const roleSel = el("select", "au-test-select");
+    for (const r of IN_GAME_PICKABLE_ROLES) {
+      const o = el("option", "", ROLE_LABELS[r] || r);
+      o.value = r;
+      roleSel.appendChild(o);
+    }
+    const roleBtn = el("button", "au-btn au-btn-warn", "Set My Role");
+    roleBtn.type = "button";
+    roleBtn.addEventListener("click", () => this._send("test_action", { action: "role", role: roleSel.value }));
+    drawer.append(roleSel, roleBtn);
+
+    const grid = el("div", "au-test-grid");
+    const add = (label, payload) => {
+      const b = el("button", "au-btn", label);
+      b.type = "button";
+      b.addEventListener("click", () => this._send("test_action", payload));
+      grid.appendChild(b);
+    };
+    add("Revive Me", { action: "revive" });
+    add("Kill Me", { action: "kill_self" });
+    add("Reset CDs", { action: "reset_cd" });
+    add("Finish Tasks", { action: "finish_tasks" });
+    add("Reset Tasks", { action: "reset_tasks" });
+    add("Noclip", { action: "noclip" });
+    add("Spawn Bot", { action: "spawn_bot" });
+    add("Remove Bots", { action: "remove_bots" });
+    add("Call Meeting", { action: "meeting" });
+    add("Lights Sab", { action: "sabotage", type: "lights" });
+    add("Reactor Sab", { action: "sabotage", type: "reactor" });
+    add("O2 Sab", { action: "sabotage", type: "o2" });
+    add("Comms Sab", { action: "sabotage", type: "comms" });
+    drawer.appendChild(grid);
+
+    const tpSel = el("select", "au-test-select");
+    for (const rm of SKELD_ROOMS) {
+      const o = el("option", "", rm.name);
+      o.value = rm.id;
+      tpSel.appendChild(o);
+    }
+    const tpBtn = el("button", "au-btn au-btn-accent", "Teleport to Room");
+    tpBtn.type = "button";
+    tpBtn.addEventListener("click", () => this._send("test_action", { action: "teleport", room: tpSel.value }));
+    drawer.append(tpSel, tpBtn);
   },
 
   _toggleModal(which) {
-    if (this._openModal === which) {
-      this._closeModal();
-      return;
-    }
+    if (this._openModal === which) { this._closeModal(); return; }
     this._openModal = which;
     this._send("in", [0, 0]);
     this._lastSentInput = [0, 0];
     this._refs.modalBackdrop.classList.remove("au-hidden");
     if (which === "settings") this._renderSettingsModal();
-    if (which === "dress") this._renderDressModal();
+    else if (which === "dress") this._renderDressModal();
+    else if (which === "sab_pick") this._renderSabPickModal();
+    else if (which === "cams") this._renderCamsModal();
+    else if (which === "admin") this._renderAdminModal();
+    else if (which === "map") this._renderMapModal();
+    else if (which === "vitals") this._renderVitalsModal();
+    else if (which === "ability") this._renderAbilityModal();
   },
 
   _closeModal() {
+    if (this._openModal === "cams") this._send("watch_cams", { active: false });
+    if (this._openModal === "vitals") this._send("ability_vitals", { active: false });
     this._openModal = null;
     this._refs.modalBackdrop.classList.add("au-hidden");
     this._refs.modalBackdrop.textContent = "";
   },
 
+  _renderSabPickModal() {
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
+    const modal = el("div", "au-modal au-task-modal");
+    const h = el("div", "au-modal-header");
+    h.appendChild(el("h3", "au-modal-title", "Trigger Sabotage"));
+    const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
+    h.appendChild(c); modal.appendChild(h);
+    const body = el("div", "au-modal-body");
+    for (const [type, label] of [["reactor", "Reactor Meltdown (30s)"], ["o2", "O2 Depletion (30s)"], ["lights", "Fix Lights"], ["comms", "Sabotage Comms"]]) {
+      const b = el("button", "au-btn au-btn-danger", label);
+      b.type = "button";
+      b.addEventListener("click", () => { this._send("sabotage", { type }); this._closeModal(); });
+      body.appendChild(b);
+    }
+    body.appendChild(el("div", "au-role-section-title", "Close Doors (10s)"));
+    const dg = el("div", "au-chip-grid");
+    for (const rm of ["cafeteria", "upper_engine", "lower_engine", "medbay", "security", "electrical", "storage"]) {
+      const b = el("button", "au-chip", rm.replace("_", " "));
+      b.type = "button";
+      b.addEventListener("click", () => { this._send("sabotage", { type: "doors", room: rm }); this._closeModal(); });
+      dg.appendChild(b);
+    }
+    body.appendChild(dg);
+    modal.appendChild(body);
+    bd.appendChild(modal);
+  },
+
+  _renderAdminModal() {
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
+    const modal = el("div", "au-modal");
+    const h = el("div", "au-modal-header");
+    h.appendChild(el("h3", "au-modal-title", "Admin Map (Room Counts)"));
+    const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
+    h.appendChild(c); modal.appendChild(h);
+    const body = el("div", "au-modal-body");
+    const grid = el("div", "au-admin-grid");
+    for (const rm of SKELD_ROOMS) {
+      const count = (this._state.adminCounts && this._state.adminCounts[rm.id]) || 0;
+      const cell = el("div", "au-admin-cell");
+      cell.appendChild(el("div", "", rm.name));
+      cell.appendChild(el("div", "au-admin-dots", count > 0 ? "●".repeat(count) : "—"));
+      grid.appendChild(cell);
+    }
+    body.appendChild(grid);
+    modal.appendChild(body);
+    bd.appendChild(modal);
+  },
+
+  _renderCamsModal() {
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
+    const modal = el("div", "au-modal");
+    const h = el("div", "au-modal-header");
+    h.appendChild(el("h3", "au-modal-title", "Security Cameras (LIVE)"));
+    const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
+    h.appendChild(c); modal.appendChild(h);
+    const body = el("div", "au-modal-body");
+    const grid = el("div", "au-cam-grid");
+    for (const cam of SKELD_MAP.cameras) {
+      const card = el("div", "au-cam-card");
+      card.appendChild(el("div", "au-cam-title", `🔴 ${cam.label}`));
+      const cv = el("canvas"); cv.width = 280; cv.height = 140; cv.style.width = "100%"; cv.style.borderRadius = "6px";
+      const ctx = cv.getContext("2d");
+      drawWorld(ctx, cv, SKELD_MAP, this._state, this._state.players, { x: cam.x, y: cam.y }, this._animT, { now: Date.now() });
+      card.appendChild(cv);
+      grid.appendChild(card);
+    }
+    body.appendChild(grid);
+    modal.appendChild(body);
+    bd.appendChild(modal);
+  },
+
+  _renderMapModal() {
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
+    const modal = el("div", "au-modal");
+    const h = el("div", "au-modal-header");
+    h.appendChild(el("h3", "au-modal-title", "The Skeld Map (Yellow = Tasks, Green = You)"));
+    const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
+    h.appendChild(c); modal.appendChild(h);
+    const body = el("div", "au-modal-body");
+    const cv = el("canvas"); cv.width = 640; cv.height = 352; cv.style.width = "100%"; cv.style.borderRadius = "8px";
+    drawMinimap(cv, SKELD_MAP, this._state, this._predPos.get(this._state.youId));
+    body.appendChild(cv);
+    modal.appendChild(body);
+    bd.appendChild(modal);
+  },
+
+  _renderVitalsModal() {
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
+    const you = this._state.players.find((p) => p.id === this._state.youId);
+    const modal = el("div", "au-modal au-task-modal");
+    const h = el("div", "au-modal-header");
+    h.appendChild(el("h3", "au-modal-title", `Portable Vitals (${you ? you.vitalsBattery : 0}s battery)`));
+    const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
+    h.appendChild(c); modal.appendChild(h);
+    const body = el("div", "au-modal-body");
+    for (const p of this._state.players) {
+      const row = el("div", "au-setting-row");
+      row.appendChild(el("span", "", p.name));
+      row.appendChild(el("span", p.alive ? "au-pill-role-crew" : "au-pill-role-imp", p.alive ? "ALIVE" : "DEAD"));
+      body.appendChild(row);
+    }
+    modal.appendChild(body);
+    bd.appendChild(modal);
+  },
+
+  _renderAbilityModal() {
+    const state = this._state;
+    const you = state.players.find((p) => p.id === state.youId);
+    if (!you) return;
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
+    const modal = el("div", "au-modal au-task-modal");
+    const h = el("div", "au-modal-header");
+    h.appendChild(el("h3", "au-modal-title", `${ROLE_LABELS[you.role]} Target`));
+    const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
+    h.appendChild(c); modal.appendChild(h);
+    const body = el("div", "au-modal-body");
+
+    if (you.role === "shapeshifter") {
+      const revert = el("button", "au-btn au-btn-warn", "Revert to Myself");
+      revert.type = "button";
+      revert.addEventListener("click", () => { this._send("ability_shift", { targetId: null }); this._closeModal(); });
+      body.appendChild(revert);
+    }
+
+    for (const p of state.players) {
+      if (p.id === you.id || !p.alive) continue;
+      const b = el("button", "au-btn", p.name);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        if (you.role === "tracker") this._send("ability_track", { targetId: p.id });
+        else if (you.role === "guardian_angel") this._send("ability_protect", { targetId: p.id });
+        else if (you.role === "shapeshifter") this._send("ability_shift", { targetId: p.id });
+        this._closeModal();
+      });
+      body.appendChild(b);
+    }
+    modal.appendChild(body);
+    bd.appendChild(modal);
+  },
+
+  _renderMeetingModal() {
+    const state = this._state;
+    const m = state.meeting;
+    if (!m) return;
+    const you = state.players.find((p) => p.id === state.youId);
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
+    const modal = el("div", "au-modal");
+    const h = el("div", "au-modal-header");
+    const phaseLabel =
+      state.phase === "meeting_discuss"
+        ? `Discussion (${Math.ceil(m.remainMs / 1000)}s)`
+        : state.phase === "meeting_vote"
+          ? `Voting (${m.remainMs > 0 ? `${Math.ceil(m.remainMs / 1000)}s` : "∞"})`
+          : "Ejection";
+    h.appendChild(el("h3", "au-modal-title", phaseLabel));
+    modal.appendChild(h);
+
+    const body = el("div", "au-modal-body");
+    if (state.phase === "meeting_eject") {
+      body.appendChild(el("div", "au-eject-banner", m.ejectText));
+      modal.appendChild(body);
+      bd.appendChild(modal);
+      return;
+    }
+
+    const canVote = state.phase === "meeting_vote" && you && you.alive && !m.votedIds.includes(you.id);
+    const grid = el("div", "au-meeting-grid");
+    for (const p of state.players) {
+      const card = el("div", `au-vote-card${!p.alive ? " is-dead" : ""}`);
+      card.appendChild(el("strong", "", `${p.name}${p.isBot ? " [BOT]" : ""}${!p.alive ? " (Dead)" : ""}`));
+      if (m.votedIds.includes(p.id)) card.appendChild(el("span", "au-pill", "I Voted"));
+      if (canVote && p.alive) {
+        const vb = el("button", "au-btn au-btn-primary", "Vote");
+        vb.type = "button";
+        vb.addEventListener("click", () => this._send("vote", { targetId: p.id }));
+        card.appendChild(vb);
+      }
+      grid.appendChild(card);
+    }
+    body.appendChild(grid);
+
+    if (canVote) {
+      const skipBtn = el("button", "au-btn au-btn-warn", "Skip Vote");
+      skipBtn.type = "button";
+      skipBtn.addEventListener("click", () => this._send("vote", { targetId: "skip" }));
+      body.appendChild(skipBtn);
+    }
+
+    // Meeting chat (alive ↔ alive, ghost ↔ ghost)
+    const chatBox = el("div", "au-chat-box");
+    for (const msg of state.chat || []) {
+      chatBox.appendChild(el("div", "", `${msg.ghost ? "[Ghost] " : ""}${msg.name}: ${msg.text}`));
+    }
+    body.appendChild(chatBox);
+    const row = el("div", "au-chat-row");
+    const input = el("input", "au-chat-input");
+    input.placeholder = you && !you.alive ? "Ghost chat..." : "Discuss...";
+    const sendBtn = el("button", "au-btn au-btn-accent", "Send");
+    sendBtn.type = "button";
+    const sendMsg = () => {
+      if (!input.value.trim()) return;
+      this._send("meeting_chat", { text: input.value });
+      input.value = "";
+    };
+    sendBtn.addEventListener("click", sendMsg);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") sendMsg(); });
+    row.append(input, sendBtn);
+    body.appendChild(row);
+
+    modal.appendChild(body);
+    bd.appendChild(modal);
+  },
+
   _renderSettingsModal() {
     const state = this._state;
-    if (!state) return;
     const isHost = state.ownerId === state.youId;
     const s = state.settings;
-
-    const backdrop = this._refs.modalBackdrop;
-    backdrop.textContent = "";
-
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
     const modal = el("div", "au-modal");
-    const header = el("div", "au-modal-header");
-    header.appendChild(el("h3", "au-modal-title", isHost ? "Game Rules (Host)" : "Game Rules (Read-Only)"));
-    const closeBtn = el("button", "au-btn", "Close");
-    closeBtn.type = "button";
-    closeBtn.addEventListener("click", () => this._closeModal());
-    header.appendChild(closeBtn);
-    modal.appendChild(header);
+    const h = el("div", "au-modal-header");
+    h.appendChild(el("h3", "au-modal-title", isHost ? "Game Rules (Host)" : "Game Rules (Read-Only)"));
+    const c = el("button", "au-btn", "Close"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
+    h.appendChild(c); modal.appendChild(h);
 
     const tabs = el("div", "au-tabs");
-    for (const [id, label] of [
-      ["game", "Match"],
-      ["crew", "Crew Roles"],
-      ["imp", "Impostor Roles"],
-    ]) {
+    for (const [id, label] of [["game", "Match"], ["crew", "Crew Roles"], ["imp", "Impostor Roles"]]) {
       const t = el("button", `au-tab${this._settingsTab === id ? " is-active" : ""}`, label);
       t.type = "button";
-      t.addEventListener("click", () => {
-        this._settingsTab = id;
-        this._renderSettingsModal();
-      });
+      t.addEventListener("click", () => { this._settingsTab = id; this._renderSettingsModal(); });
       tabs.appendChild(t);
     }
     modal.appendChild(tabs);
 
     const body = el("div", "au-modal-body");
-
-    const addStepper = (label, key, fmt = (v) => String(v)) => {
-      const bounds = SETTING_BOUNDS[key];
+    const addStep = (label, key, fmt = (v) => String(v)) => {
+      const b = SETTING_BOUNDS[key];
       const row = el("div", "au-setting-row");
       row.appendChild(el("span", "", label));
       const ctrl = el("div", "au-stepper");
-      const minus = el("button", "au-step-btn", "−");
-      minus.type = "button";
-      minus.disabled = !isHost || s[key] <= bounds.min;
-      minus.addEventListener("click", () => {
-        this._send("set_setting", { key, value: s[key] - bounds.step });
-      });
-      const val = el("span", "au-step-val", fmt(s[key]));
-      const plus = el("button", "au-step-btn", "+");
-      plus.type = "button";
-      plus.disabled = !isHost || s[key] >= bounds.max;
-      plus.addEventListener("click", () => {
-        this._send("set_setting", { key, value: s[key] + bounds.step });
-      });
-      ctrl.append(minus, val, plus);
-      row.appendChild(ctrl);
-      body.appendChild(row);
+      const m = el("button", "au-step-btn", "−"); m.type = "button"; m.disabled = !isHost || s[key] <= b.min;
+      m.addEventListener("click", () => this._send("set_setting", { key, value: s[key] - b.step }));
+      const p = el("button", "au-step-btn", "+"); p.type = "button"; p.disabled = !isHost || s[key] >= b.max;
+      p.addEventListener("click", () => this._send("set_setting", { key, value: s[key] + b.step }));
+      ctrl.append(m, el("span", "au-step-val", fmt(s[key])), p);
+      row.appendChild(ctrl); body.appendChild(row);
     };
-
-    const addToggle = (label, key) => {
+    const addTog = (label, key) => {
       const row = el("div", "au-setting-row");
       row.appendChild(el("span", "", label));
-      const btn = el("button", `au-btn${s[key] ? " au-btn-primary" : ""}`, s[key] ? "On" : "Off");
-      btn.type = "button";
-      btn.disabled = !isHost;
-      btn.addEventListener("click", () => {
-        this._send("set_setting", { key, value: !s[key] });
-      });
-      row.appendChild(btn);
-      body.appendChild(row);
+      const b = el("button", `au-btn${s[key] ? " au-btn-primary" : ""}`, s[key] ? "On" : "Off");
+      b.type = "button"; b.disabled = !isHost;
+      b.addEventListener("click", () => this._send("set_setting", { key, value: !s[key] }));
+      row.appendChild(b); body.appendChild(row);
     };
-
-    const addCycle = (label, key, choices) => {
+    const addCyc = (label, key, choices) => {
       const row = el("div", "au-setting-row");
       row.appendChild(el("span", "", label));
-      const btn = el("button", "au-btn au-btn-accent", s[key]);
-      btn.type = "button";
-      btn.disabled = !isHost;
-      btn.addEventListener("click", () => {
-        const idx = choices.indexOf(s[key]);
-        this._send("set_setting", { key, value: choices[(idx + 1) % choices.length] });
-      });
-      row.appendChild(btn);
-      body.appendChild(row);
+      const b = el("button", "au-btn au-btn-accent", s[key]);
+      b.type = "button"; b.disabled = !isHost;
+      b.addEventListener("click", () => this._send("set_setting", { key, value: choices[(choices.indexOf(s[key]) + 1) % choices.length] }));
+      row.appendChild(b); body.appendChild(row);
     };
 
     if (this._settingsTab === "game") {
-      addStepper(TEST_MODE ? "# Impostors (TEST: 0–3)" : "# Impostors", "impostorCount");
-      addStepper("Player Speed", "playerSpeed", (v) => `${v}x`);
-      addStepper("Crewmate Vision", "crewmateVision", (v) => `${v}x`);
-      addStepper("Impostor Vision", "impostorVision", (v) => `${v}x`);
-      addStepper("Kill Cooldown", "killCooldown", (v) => `${v}s`);
-      addCycle("Kill Distance", "killDistance", ["short", "medium", "long"]);
-      addStepper("Common Tasks", "commonTasks");
-      addStepper("Short Tasks", "shortTasks");
-      addStepper("Long Tasks", "longTasks");
-      addStepper("Emergency Meetings", "emergencyMeetings");
-      addStepper("Emergency Cooldown", "emergencyCooldown", (v) => `${v}s`);
-      addStepper("Discussion Time", "discussionTime", (v) => `${v}s`);
-      addStepper("Voting Time", "votingTime", (v) => (v === 0 ? "∞" : `${v}s`));
-      addToggle("Confirm Ejects", "confirmEjects");
-      addToggle("Anonymous Votes", "anonymousVotes");
-      addCycle("Task Bar Updates", "taskBarUpdates", ["always", "meetings", "never"]);
-      addToggle("Visual Tasks", "visualTasks");
+      addStep(TEST_MODE ? "# Impostors (TEST: 0–3)" : "# Impostors", "impostorCount");
+      addStep("Player Speed", "playerSpeed", (v) => `${v}x`);
+      addStep("Crewmate Vision", "crewmateVision", (v) => `${v}x`);
+      addStep("Impostor Vision", "impostorVision", (v) => `${v}x`);
+      addStep("Kill Cooldown", "killCooldown", (v) => `${v}s`);
+      addCyc("Kill Distance", "killDistance", ["short", "medium", "long"]);
+      addStep("Common Tasks", "commonTasks");
+      addStep("Short Tasks", "shortTasks");
+      addStep("Long Tasks", "longTasks");
+      addStep("Emergency Meetings", "emergencyMeetings");
+      addStep("Emergency Cooldown", "emergencyCooldown", (v) => `${v}s`);
+      addStep("Discussion Time", "discussionTime", (v) => `${v}s`);
+      addStep("Voting Time", "votingTime", (v) => (v === 0 ? "∞" : `${v}s`));
+      addTog("Confirm Ejects", "confirmEjects");
+      addTog("Anonymous Votes", "anonymousVotes");
+      addCyc("Task Bar Updates", "taskBarUpdates", ["always", "meetings", "never"]);
+      addTog("Visual Tasks", "visualTasks");
     } else if (this._settingsTab === "crew") {
       body.appendChild(el("div", "au-role-section-title", "Engineer"));
-      addStepper("Count", "engineerCount");
-      addStepper("Chance", "engineerChance", (v) => `${v}%`);
-      addStepper("Vent Cooldown", "engineerCooldown", (v) => `${v}s`);
-      addStepper("Max Vent Time", "engineerMaxVentTime", (v) => (v === 0 ? "∞" : `${v}s`));
-
+      addStep("Count", "engineerCount"); addStep("Chance", "engineerChance", (v) => `${v}%`);
+      addStep("Vent Cooldown", "engineerCooldown", (v) => `${v}s`); addStep("Max Vent Time", "engineerMaxVentTime", (v) => (v === 0 ? "∞" : `${v}s`));
       body.appendChild(el("div", "au-role-section-title", "Scientist"));
-      addStepper("Count", "scientistCount");
-      addStepper("Chance", "scientistChance", (v) => `${v}%`);
-      addStepper("Vitals Cooldown", "scientistCooldown", (v) => `${v}s`);
-      addStepper("Battery Duration", "scientistBattery", (v) => `${v}s`);
-
+      addStep("Count", "scientistCount"); addStep("Chance", "scientistChance", (v) => `${v}%`);
+      addStep("Vitals Cooldown", "scientistCooldown", (v) => `${v}s`); addStep("Battery", "scientistBattery", (v) => `${v}s`);
       body.appendChild(el("div", "au-role-section-title", "Tracker"));
-      addStepper("Count", "trackerCount");
-      addStepper("Chance", "trackerChance", (v) => `${v}%`);
-      addStepper("Track Cooldown", "trackerCooldown", (v) => `${v}s`);
-      addStepper("Track Duration", "trackerDuration", (v) => `${v}s`);
-      addStepper("Track Delay", "trackerDelay", (v) => `${v}s`);
-      addStepper("Uses per Round", "trackerUses");
-
+      addStep("Count", "trackerCount"); addStep("Chance", "trackerChance", (v) => `${v}%`);
+      addStep("Track Cooldown", "trackerCooldown", (v) => `${v}s`); addStep("Duration", "trackerDuration", (v) => `${v}s`);
+      addStep("Delay", "trackerDelay", (v) => `${v}s`); addStep("Uses/Round", "trackerUses");
       body.appendChild(el("div", "au-role-section-title", "Noisemaker"));
-      addStepper("Count", "noisemakerCount");
-      addStepper("Chance", "noisemakerChance", (v) => `${v}%`);
-      addStepper("Alert Duration", "noisemakerAlertDuration", (v) => `${v}s`);
-      addToggle("Impostors Get Alert", "noisemakerAlertImpostors");
-
-      body.appendChild(el("div", "au-role-section-title", "Guardian Angel (Ghost)"));
-      addStepper("Count", "guardianAngelCount");
-      addStepper("Chance", "guardianAngelChance", (v) => `${v}%`);
-      addStepper("Protect Cooldown", "guardianAngelCooldown", (v) => `${v}s`);
-      addStepper("Protect Duration", "guardianAngelDuration", (v) => `${v}s`);
-      addToggle("Visible to Impostors", "guardianAngelVisibleToImpostors");
+      addStep("Count", "noisemakerCount"); addStep("Chance", "noisemakerChance", (v) => `${v}%`);
+      addStep("Alert Duration", "noisemakerAlertDuration", (v) => `${v}s`); addTog("Impostors Alert", "noisemakerAlertImpostors");
+      body.appendChild(el("div", "au-role-section-title", "Guardian Angel"));
+      addStep("Count", "guardianAngelCount"); addStep("Chance", "guardianAngelChance", (v) => `${v}%`);
+      addStep("Protect Cooldown", "guardianAngelCooldown", (v) => `${v}s`); addStep("Duration", "guardianAngelDuration", (v) => `${v}s`);
+      addTog("Visible to Impostors", "guardianAngelVisibleToImpostors");
     } else {
       body.appendChild(el("div", "au-role-section-title", "Shapeshifter"));
-      addStepper("Count", "shapeshifterCount");
-      addStepper("Chance", "shapeshifterChance", (v) => `${v}%`);
-      addStepper("Shapeshift Cooldown", "shapeshifterCooldown", (v) => `${v}s`);
-      addStepper("Shapeshift Duration", "shapeshifterDuration", (v) => (v === 0 ? "∞" : `${v}s`));
-      addToggle("Leave Evidence", "shapeshifterEvidence");
-
+      addStep("Count", "shapeshifterCount"); addStep("Chance", "shapeshifterChance", (v) => `${v}%`);
+      addStep("Shift Cooldown", "shapeshifterCooldown", (v) => `${v}s`); addStep("Duration", "shapeshifterDuration", (v) => (v === 0 ? "∞" : `${v}s`));
+      addTog("Leave Evidence", "shapeshifterEvidence");
       body.appendChild(el("div", "au-role-section-title", "Phantom"));
-      addStepper("Count", "phantomCount");
-      addStepper("Chance", "phantomChance", (v) => `${v}%`);
-      addStepper("Vanish Cooldown", "phantomCooldown", (v) => `${v}s`);
-      addStepper("Vanish Duration", "phantomDuration", (v) => `${v}s`);
-
+      addStep("Count", "phantomCount"); addStep("Chance", "phantomChance", (v) => `${v}%`);
+      addStep("Vanish Cooldown", "phantomCooldown", (v) => `${v}s`); addStep("Duration", "phantomDuration", (v) => `${v}s`);
       body.appendChild(el("div", "au-role-section-title", "Viper"));
-      addStepper("Count", "viperCount");
-      addStepper("Chance", "viperChance", (v) => `${v}%`);
-      addStepper("Dissolve Time", "viperDissolveTime", (v) => `${v}s`);
+      addStep("Count", "viperCount"); addStep("Chance", "viperChance", (v) => `${v}%`);
+      addStep("Dissolve Time", "viperDissolveTime", (v) => `${v}s`);
     }
-
     modal.appendChild(body);
-    backdrop.appendChild(modal);
+    bd.appendChild(modal);
   },
 
   _renderDressModal() {
     const state = this._state;
-    if (!state) return;
     const you = state.players.find((p) => p.id === state.youId);
     if (!you) return;
-
-    const takenColors = new Set(
-      state.players.filter((p) => p.id !== state.youId).map((p) => p.color),
-    );
-
-    const backdrop = this._refs.modalBackdrop;
-    backdrop.textContent = "";
-
+    const taken = new Set(state.players.filter((p) => p.id !== state.youId).map((p) => p.color));
+    const bd = this._refs.modalBackdrop;
+    bd.textContent = "";
     const modal = el("div", "au-modal");
-    const header = el("div", "au-modal-header");
-    header.appendChild(el("h3", "au-modal-title", "Customize Crewmate"));
-    const closeBtn = el("button", "au-btn", "Done");
-    closeBtn.type = "button";
-    closeBtn.addEventListener("click", () => this._closeModal());
-    header.appendChild(closeBtn);
-    modal.appendChild(header);
-
+    const h = el("div", "au-modal-header");
+    h.appendChild(el("h3", "au-modal-title", "Customize Crewmate"));
+    const c = el("button", "au-btn", "Done"); c.type = "button"; c.addEventListener("click", () => this._closeModal());
+    h.appendChild(c); modal.appendChild(h);
     const body = el("div", "au-modal-body");
     const layout = el("div", "au-dress-layout");
+    const pvBox = el("div", "au-preview-box");
+    const pvCanvas = el("canvas"); pvCanvas.width = 140; pvCanvas.height = 170;
+    drawCharacterPreview(pvCanvas, you, this._animT);
+    pvBox.appendChild(pvCanvas);
 
-    const previewBox = el("div", "au-preview-box");
-    const previewCanvas = el("canvas");
-    previewCanvas.width = 140;
-    previewCanvas.height = 170;
-    drawCharacterPreview(previewCanvas, you, this._animT);
-    previewBox.appendChild(previewCanvas);
-
-    const controls = el("div", "");
-    controls.style.display = "flex";
-    controls.style.flexDirection = "column";
-    controls.style.gap = "12px";
-
-    // Colors
-    controls.appendChild(el("div", "au-role-section-title", "Color (Unique per room)"));
-    const swatchGrid = el("div", "au-swatch-grid");
-    for (const c of COLORS) {
-      const btn = el("button", `au-swatch${you.color === c.id ? " is-selected" : ""}`);
-      btn.type = "button";
-      btn.title = takenColors.has(c.id) ? `${c.label} (taken)` : c.label;
-      btn.style.background = `linear-gradient(135deg, ${c.main} 60%, ${c.shadow} 100%)`;
-      btn.disabled = takenColors.has(c.id);
-      btn.addEventListener("click", () => {
-        const next = { color: c.id, hat: you.hat, outfit: you.outfit };
-        saveDress(next);
-        this._send("set_dress", { color: c.id });
-      });
-      swatchGrid.appendChild(btn);
+    const ctrls = el("div", ""); ctrls.style.display = "flex"; ctrls.style.flexDirection = "column"; ctrls.style.gap = "10px";
+    ctrls.appendChild(el("div", "au-role-section-title", "Color (Unique per room)"));
+    const sg = el("div", "au-swatch-grid");
+    for (const col of COLORS) {
+      const b = el("button", `au-swatch${you.color === col.id ? " is-selected" : ""}`);
+      b.type = "button"; b.title = taken.has(col.id) ? `${col.label} (taken)` : col.label;
+      b.style.background = `linear-gradient(135deg, ${col.main} 60%, ${col.shadow} 100%)`;
+      b.disabled = taken.has(col.id);
+      b.addEventListener("click", () => { saveDress({ color: col.id, hat: you.hat, outfit: you.outfit }); this._send("set_dress", { color: col.id }); });
+      sg.appendChild(b);
     }
-    controls.appendChild(swatchGrid);
+    ctrls.appendChild(sg);
 
-    // Hats
-    controls.appendChild(el("div", "au-role-section-title", "Hat"));
-    const hatGrid = el("div", "au-chip-grid");
-    for (const h of HATS) {
-      const btn = el("button", `au-chip${you.hat === h.id ? " is-selected" : ""}`, h.label);
-      btn.type = "button";
-      btn.addEventListener("click", () => {
-        const next = { color: you.color, hat: h.id, outfit: you.outfit };
-        saveDress(next);
-        this._send("set_dress", { hat: h.id });
-      });
-      hatGrid.appendChild(btn);
+    ctrls.appendChild(el("div", "au-role-section-title", "Hat"));
+    const hg = el("div", "au-chip-grid");
+    for (const ht of HATS) {
+      const b = el("button", `au-chip${you.hat === ht.id ? " is-selected" : ""}`, ht.label);
+      b.type = "button";
+      b.addEventListener("click", () => { saveDress({ color: you.color, hat: ht.id, outfit: you.outfit }); this._send("set_dress", { hat: ht.id }); });
+      hg.appendChild(b);
     }
-    controls.appendChild(hatGrid);
+    ctrls.appendChild(hg);
 
-    // Outfits
-    controls.appendChild(el("div", "au-role-section-title", "Outfit"));
-    const outfitGrid = el("div", "au-chip-grid");
-    for (const o of OUTFITS) {
-      const btn = el("button", `au-chip${you.outfit === o.id ? " is-selected" : ""}`, o.label);
-      btn.type = "button";
-      btn.addEventListener("click", () => {
-        const next = { color: you.color, hat: you.hat, outfit: o.id };
-        saveDress(next);
-        this._send("set_dress", { outfit: o.id });
-      });
-      outfitGrid.appendChild(btn);
+    ctrls.appendChild(el("div", "au-role-section-title", "Outfit"));
+    const og = el("div", "au-chip-grid");
+    for (const ofit of OUTFITS) {
+      const b = el("button", `au-chip${you.outfit === ofit.id ? " is-selected" : ""}`, ofit.label);
+      b.type = "button";
+      b.addEventListener("click", () => { saveDress({ color: you.color, hat: you.hat, outfit: ofit.id }); this._send("set_dress", { outfit: ofit.id }); });
+      og.appendChild(b);
     }
-    controls.appendChild(outfitGrid);
-
-    layout.append(previewBox, controls);
+    ctrls.appendChild(og);
+    layout.append(pvBox, ctrls);
     body.appendChild(layout);
     modal.appendChild(body);
-    backdrop.appendChild(modal);
+    bd.appendChild(modal);
   },
 };

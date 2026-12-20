@@ -1,4 +1,6 @@
 // HTML5 Canvas renderer for Among Us (zero external images, everything drawn in code).
+// Draws Dropship Lobby, The Skeld (14 rooms), doors, vents, cameras, bodies, raycasted vision mask,
+// procedural bean crewmates, ghosts, shields, arrows, and minimap.
 
 import { getColorById } from "./config.js";
 
@@ -21,20 +23,36 @@ export function drawCrewmate(ctx, x, y, opts = {}) {
   const color = getColorById(opts.color || "red");
   const hat = opts.hat || "none";
   const outfit = opts.outfit || "none";
-  const alpha = opts.alpha ?? 1;
+  const isGhost = Boolean(opts.isGhost);
+  const alpha = isGhost ? 0.45 : (opts.alpha ?? 1);
 
-  const bob = moving ? Math.abs(Math.sin(animT * 11)) * 3.5 : 0;
-  const legSwing = moving ? Math.sin(animT * 11) * 5.5 : 0;
+  const bob = isGhost
+    ? Math.sin(animT * 3.5 + x * 0.01) * 4.5
+    : moving
+      ? Math.abs(Math.sin(animT * 11)) * 3.5
+      : 0;
+  const legSwing = !isGhost && moving ? Math.sin(animT * 11) * 5.5 : 0;
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
 
-  // Soft ground shadow
-  ctx.fillStyle = "rgba(0,0,0,0.34)";
-  ctx.beginPath();
-  ctx.ellipse(0, 18 * scale, 15 * scale, 5.5 * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (opts.shielded) {
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+    ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, -2, 26 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  if (!isGhost) {
+    ctx.fillStyle = "rgba(0,0,0,0.34)";
+    ctx.beginPath();
+    ctx.ellipse(0, 18 * scale, 15 * scale, 5.5 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.translate(0, -bob * scale);
   ctx.scale(scale * facing, scale);
@@ -44,54 +62,59 @@ export function drawCrewmate(ctx, x, y, opts = {}) {
   ctx.strokeStyle = outline;
   ctx.lineJoin = "round";
 
-  // Backpack (behind body)
+  // Backpack
   ctx.fillStyle = color.shadow;
   roundRectPath(ctx, -20, -8, 10, 20, 4);
   ctx.fill();
   ctx.stroke();
 
-  // Legs
+  if (!isGhost) {
+    ctx.fillStyle = color.shadow;
+    roundRectPath(ctx, -10 + legSwing * 0.6, 8, 8.5, 11, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color.main;
+    roundRectPath(ctx, 1.5 - legSwing * 0.6, 8, 8.5, 11, 3.5);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Body
   ctx.fillStyle = color.shadow;
-  // Back leg
-  roundRectPath(ctx, -10 + legSwing * 0.6, 8, 8.5, 11, 3.5);
-  ctx.fill();
-  ctx.stroke();
-  // Front leg
-  ctx.fillStyle = color.main;
-  roundRectPath(ctx, 1.5 - legSwing * 0.6, 8, 8.5, 11, 3.5);
-  ctx.fill();
-  ctx.stroke();
+  if (isGhost) {
+    ctx.beginPath();
+    ctx.moveTo(-13, 12);
+    ctx.lineTo(-13, -6);
+    ctx.arc(0, -6, 13, Math.PI, 0);
+    ctx.lineTo(13, 12);
+    ctx.quadraticCurveTo(6, 7, 0, 13);
+    ctx.quadraticCurveTo(-6, 7, -13, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    roundRectPath(ctx, -13, -18, 26, 30, 12.5);
+    ctx.fill();
+    ctx.save();
+    roundRectPath(ctx, -13, -18, 26, 30, 12.5);
+    ctx.clip();
+    ctx.fillStyle = color.main;
+    ctx.beginPath();
+    ctx.ellipse(2.5, -5, 15, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawOutfit(ctx, outfit);
+    ctx.restore();
+    roundRectPath(ctx, -13, -18, 26, 30, 12.5);
+    ctx.stroke();
+  }
 
-  // Bean body (shadow base)
-  ctx.fillStyle = color.shadow;
-  roundRectPath(ctx, -13, -18, 26, 30, 12.5);
-  ctx.fill();
-
-  // Two-tone main fill clipped inside body
-  ctx.save();
-  roundRectPath(ctx, -13, -18, 26, 30, 12.5);
-  ctx.clip();
-  ctx.fillStyle = color.main;
-  ctx.beginPath();
-  ctx.ellipse(2.5, -5, 15, 16, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Outfit overlay (clipped inside body)
-  drawOutfit(ctx, outfit);
-  ctx.restore();
-
-  // Body outline
-  roundRectPath(ctx, -13, -18, 26, 30, 12.5);
-  ctx.stroke();
-
-  // Glass visor
+  // Visor
   ctx.fillStyle = "#5c8ea6";
   roundRectPath(ctx, -2, -11.5, 17, 11.5, 5.5);
   ctx.fill();
   ctx.fillStyle = "#9ad7f5";
   roundRectPath(ctx, 0.5, -10, 13, 6.8, 3.5);
   ctx.fill();
-  // Visor highlight
   ctx.fillStyle = "rgba(255,255,255,0.85)";
   ctx.beginPath();
   ctx.ellipse(7.5, -7.8, 4.2, 1.7, -0.2, 0, Math.PI * 2);
@@ -99,12 +122,9 @@ export function drawCrewmate(ctx, x, y, opts = {}) {
   roundRectPath(ctx, -2, -11.5, 17, 11.5, 5.5);
   ctx.stroke();
 
-  // Hat (on top of head)
   drawHat(ctx, hat, color);
-
   ctx.restore();
 
-  // Name tag (always upright)
   if (opts.name) {
     ctx.save();
     ctx.font = `700 ${Math.round(12 * Math.max(0.9, scale * 0.9))}px system-ui, -apple-system, sans-serif`;
@@ -120,25 +140,61 @@ export function drawCrewmate(ctx, x, y, opts = {}) {
   }
 }
 
+export function drawDeadBody(ctx, b, now) {
+  const color = getColorById(b.color);
+  let scale = 1;
+  if (b.acid && b.dissolveAt) {
+    const remain = Math.max(0, b.dissolveAt - now);
+    const total = Math.max(1, b.dissolveAt - b.createdAt);
+    scale = 0.25 + 0.75 * (remain / total);
+  }
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.scale(scale, scale);
+
+  // Acid puddle for Viper kills
+  if (b.acid) {
+    ctx.fillStyle = "rgba(132, 204, 22, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 26, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Lower half body
+  ctx.fillStyle = color.shadow;
+  ctx.strokeStyle = "#12151c";
+  ctx.lineWidth = 2.4;
+  roundRectPath(ctx, -16, -2, 30, 16, 7);
+  ctx.fill();
+  ctx.stroke();
+
+  // White bone sticking out
+  ctx.fillStyle = "#f1f5f9";
+  ctx.strokeStyle = "#1e293b";
+  ctx.lineWidth = 1.8;
+  roundRectPath(ctx, -4, -14, 7, 14, 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(-4, -14, 4, 0, Math.PI * 2);
+  ctx.arc(3, -14, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function drawOutfit(ctx, outfit) {
   if (outfit === "suit") {
     ctx.fillStyle = "#1e293b";
     ctx.fillRect(-13, 2, 26, 12);
     ctx.fillStyle = "#f8fafc";
     ctx.beginPath();
-    ctx.moveTo(-4, 2);
-    ctx.lineTo(5, 2);
-    ctx.lineTo(2, 10);
-    ctx.closePath();
+    ctx.moveTo(-4, 2); ctx.lineTo(5, 2); ctx.lineTo(2, 10); ctx.closePath();
     ctx.fill();
     ctx.fillStyle = "#dc2626";
     ctx.beginPath();
-    ctx.moveTo(0.5, 2);
-    ctx.lineTo(2.5, 2);
-    ctx.lineTo(3, 9);
-    ctx.lineTo(1.5, 11);
-    ctx.lineTo(0, 9);
-    ctx.closePath();
+    ctx.moveTo(0.5, 2); ctx.lineTo(2.5, 2); ctx.lineTo(3, 9); ctx.lineTo(1.5, 11); ctx.lineTo(0, 9); ctx.closePath();
     ctx.fill();
   } else if (outfit === "labcoat") {
     ctx.fillStyle = "#f1f5f9";
@@ -170,211 +226,273 @@ function drawHat(ctx, hat, color) {
   ctx.strokeStyle = "#12151c";
   if (hat === "cap") {
     ctx.fillStyle = color.main;
-    ctx.beginPath();
-    ctx.arc(0, -16, 11, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -16, 11, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = color.shadow;
-    ctx.beginPath();
-    ctx.ellipse(9, -15.5, 8, 2.6, 0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(9, -15.5, 8, 2.6, 0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else if (hat === "tophat") {
     ctx.fillStyle = "#1e293b";
-    roundRectPath(ctx, -14, -19, 28, 4, 2);
-    ctx.fill();
-    ctx.stroke();
-    roundRectPath(ctx, -9, -33, 18, 15, 2.5);
-    ctx.fill();
-    ctx.stroke();
+    roundRectPath(ctx, -14, -19, 28, 4, 2); ctx.fill(); ctx.stroke();
+    roundRectPath(ctx, -9, -33, 18, 15, 2.5); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#dc2626";
     ctx.fillRect(-9, -22, 18, 3);
   } else if (hat === "beanie") {
     ctx.fillStyle = "#334155";
-    ctx.beginPath();
-    ctx.arc(0, -15, 12, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -15, 12, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#e2e8f0";
-    ctx.beginPath();
-    ctx.arc(0, -28, 3.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -28, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else if (hat === "crown") {
     ctx.fillStyle = "#facc15";
     ctx.beginPath();
-    ctx.moveTo(-10, -16);
-    ctx.lineTo(-11, -27);
-    ctx.lineTo(-4, -22);
-    ctx.lineTo(0, -29);
-    ctx.lineTo(4, -22);
-    ctx.lineTo(11, -27);
-    ctx.lineTo(10, -16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.moveTo(-10, -16); ctx.lineTo(-11, -27); ctx.lineTo(-4, -22);
+    ctx.lineTo(0, -29); ctx.lineTo(4, -22); ctx.lineTo(11, -27); ctx.lineTo(10, -16);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
   } else if (hat === "sprout") {
-    ctx.strokeStyle = "#16a34a";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, -17);
-    ctx.lineTo(0, -26);
-    ctx.stroke();
-    ctx.fillStyle = "#4ade80";
-    ctx.strokeStyle = "#12151c";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.ellipse(-6, -26, 6, 3, -0.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(6, -26, 6, 3, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.strokeStyle = "#16a34a"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, -17); ctx.lineTo(0, -26); ctx.stroke();
+    ctx.fillStyle = "#4ade80"; ctx.strokeStyle = "#12151c"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(-6, -26, 6, 3, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(6, -26, 6, 3, 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else if (hat === "horns") {
     ctx.fillStyle = "#dc2626";
-    ctx.beginPath();
-    ctx.moveTo(-9, -15);
-    ctx.lineTo(-13, -29);
-    ctx.lineTo(-4, -18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(9, -15);
-    ctx.lineTo(13, -29);
-    ctx.lineTo(4, -18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-9, -15); ctx.lineTo(-13, -29); ctx.lineTo(-4, -18); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(9, -15); ctx.lineTo(13, -29); ctx.lineTo(4, -18); ctx.closePath(); ctx.fill(); ctx.stroke();
   } else if (hat === "halo") {
-    ctx.strokeStyle = "#facc15";
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.ellipse(0, -27, 11, 3.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.strokeStyle = "#facc15"; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.ellipse(0, -27, 11, 3.5, 0, 0, Math.PI * 2); ctx.stroke();
   } else if (hat === "wizard") {
     ctx.fillStyle = "#4f46e5";
-    ctx.beginPath();
-    ctx.moveTo(-14, -16);
-    ctx.lineTo(0, -36);
-    ctx.lineTo(14, -16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-14, -16); ctx.lineTo(0, -36); ctx.lineTo(14, -16); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#facc15";
-    ctx.beginPath();
-    ctx.arc(0, -24, 2.2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -24, 2.2, 0, Math.PI * 2); ctx.fill();
   }
 }
 
-export function drawLobbyWorld(ctx, canvas, map, players, camera, animT, highlightStationId) {
+// Fast radial raycast visibility polygon against wall segments (72 rays = smooth & cheap on phones)
+function computeVisibilityPolygon(ox, oy, radius, segments) {
+  const numRays = 72;
+  const pts = [];
+  const minX = ox - radius;
+  const maxX = ox + radius;
+  const minY = oy - radius;
+  const maxY = oy + radius;
+
+  // Filter nearby segments once per frame
+  const near = [];
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    if (
+      Math.max(s.x1, s.x2) < minX ||
+      Math.min(s.x1, s.x2) > maxX ||
+      Math.max(s.y1, s.y2) < minY ||
+      Math.min(s.y1, s.y2) > maxY
+    ) {
+      continue;
+    }
+    near.push(s);
+  }
+
+  for (let r = 0; r < numRays; r++) {
+    const angle = (r / numRays) * Math.PI * 2;
+    const dx = Math.cos(angle) * radius;
+    const dy = Math.sin(angle) * radius;
+    let bestT = 1;
+
+    for (let i = 0; i < near.length; i++) {
+      const s = near[i];
+      const sx = s.x2 - s.x1;
+      const sy = s.y2 - s.y1;
+      const denom = dx * sy - dy * sx;
+      if (Math.abs(denom) < 1e-7) continue;
+      const t = ((s.x1 - ox) * sy - (s.y1 - oy) * sx) / denom;
+      const u = ((s.x1 - ox) * dy - (s.y1 - oy) * dx) / denom;
+      if (t >= 0 && t < bestT && u >= 0 && u <= 1) {
+        bestT = t;
+      }
+    }
+    pts.push({ x: ox + dx * bestT, y: oy + dy * bestT });
+  }
+  return pts;
+}
+
+export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT, opts = {}) {
   const cw = canvas.width;
   const ch = canvas.height;
+  const isLobby = map.id === "lobby";
+  const now = opts.now || Date.now();
+  const you = renderPlayers.find((p) => p.id === state.youId);
+  const myTaskIds = new Set((state.tasks || []).filter((t) => !t.done).map((t) => t.id));
+  const closedSet = new Set(state.closedDoorIds || []);
 
-  // Starfield space backdrop
-  ctx.fillStyle = "#090e1a";
+  // Starfield backdrop
+  ctx.fillStyle = "#060b14";
   ctx.fillRect(0, 0, cw, ch);
-
-  // Subtle deterministic stars
-  ctx.fillStyle = "rgba(226, 232, 240, 0.55)";
-  for (let i = 0; i < 42; i++) {
-    const sx = ((i * 197 + 31) % map.width) - camera.x + cw / 2;
-    const sy = ((i * 353 + 17) % map.height) - camera.y + ch / 2;
-    const r = i % 5 === 0 ? 1.8 : 1.1;
+  ctx.fillStyle = "rgba(226, 232, 240, 0.5)";
+  for (let i = 0; i < 65; i++) {
+    const sx = ((i * 251 + 47) % (cw + 120)) - 60;
+    const sy = ((i * 389 + 29) % (ch + 120)) - 60;
     ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.arc(sx, sy, i % 5 === 0 ? 1.8 : 1.1, 0, Math.PI * 2);
     ctx.fill();
   }
 
   ctx.save();
   ctx.translate(Math.round(cw / 2 - camera.x), Math.round(ch / 2 - camera.y));
 
-  // Dropship room floor
+  // Corridors
+  for (const c of map.corridors || []) {
+    ctx.fillStyle = c.color || "#334155";
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+  }
+
+  // Rooms + labels
   for (const room of map.rooms) {
     ctx.fillStyle = room.color;
-    roundRectPath(ctx, room.x, room.y, room.w, room.h, 16);
+    roundRectPath(ctx, room.x, room.y, room.w, room.h, 12);
     ctx.fill();
-
-    // Subtle metal floor deck lines
-    ctx.strokeStyle = "rgba(15, 23, 42, 0.22)";
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.25)";
     ctx.lineWidth = 2;
-    for (let gx = room.x + 64; gx < room.x + room.w; gx += 64) {
-      ctx.beginPath();
-      ctx.moveTo(gx, room.y);
-      ctx.lineTo(gx, room.y + room.h);
-      ctx.stroke();
+    for (let gx = room.x + 80; gx < room.x + room.w; gx += 80) {
+      ctx.beginPath(); ctx.moveTo(gx, room.y); ctx.lineTo(gx, room.y + room.h); ctx.stroke();
     }
-    for (let gy = room.y + 64; gy < room.y + room.h; gy += 64) {
-      ctx.beginPath();
-      ctx.moveTo(room.x, gy);
-      ctx.lineTo(room.x + room.w, gy);
-      ctx.stroke();
-    }
+    ctx.font = "800 18px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(248, 250, 252, 0.22)";
+    ctx.fillText(room.name.toUpperCase(), room.x + room.w / 2, room.y + room.h / 2);
   }
 
-  // Walls & crates
+  // Walls
   for (const w of map.walls) {
     ctx.fillStyle = map.wallColor;
-    roundRectPath(ctx, w.x, w.y, w.w, w.h, 6);
-    ctx.fill();
-    ctx.strokeStyle = "#334155";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(w.x, w.y, w.w, w.h);
   }
 
-  // Interactive stations
-  for (const st of map.stations) {
-    const isNear = st.id === highlightStationId;
+  // Closed Sabotage Doors
+  for (const d of map.doors || []) {
+    const isClosed = closedSet.has(d.id);
+    if (!isClosed) continue;
+    ctx.fillStyle = "#64748b";
+    ctx.strokeStyle = "#f87171";
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(d.x, d.y, d.w, d.h);
+    ctx.strokeRect(d.x, d.y, d.w, d.h);
+  }
+
+  // Vents
+  for (const v of map.vents || []) {
     ctx.save();
-    // Subtle glow pad
-    ctx.fillStyle = isNear ? "rgba(250, 204, 21, 0.22)" : "rgba(148, 163, 184, 0.14)";
-    ctx.strokeStyle = isNear ? "#facc15" : st.color;
-    ctx.lineWidth = isNear ? 3.2 : 2;
-    ctx.beginPath();
-    ctx.arc(st.x, st.y, 34, 0, Math.PI * 2);
+    ctx.fillStyle = "#334155";
+    ctx.strokeStyle = opts.highlightId === v.id ? "#facc15" : "#94a3b8";
+    ctx.lineWidth = opts.highlightId === v.id ? 3 : 2;
+    roundRectPath(ctx, v.x - 18, v.y - 11, 36, 22, 4);
     ctx.fill();
     ctx.stroke();
-
-    if (st.type === "rules_laptop") {
-      // Laptop icon
-      ctx.fillStyle = "#1e293b";
-      roundRectPath(ctx, st.x - 18, st.y - 14, 36, 22, 3);
-      ctx.fill();
-      ctx.fillStyle = "#38bdf8";
-      ctx.fillRect(st.x - 14, st.y - 10, 28, 14);
-      ctx.fillStyle = "#64748b";
-      roundRectPath(ctx, st.x - 22, st.y + 8, 44, 6, 2);
-      ctx.fill();
-    } else if (st.type === "dress_area") {
-      // Wardrobe / hanger icon
-      ctx.fillStyle = "#78350f";
-      roundRectPath(ctx, st.x - 20, st.y - 16, 40, 32, 5);
-      ctx.fill();
-      ctx.strokeStyle = "#f59e0b";
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-      ctx.fillStyle = "#fbbf24";
-      ctx.beginPath();
-      ctx.arc(st.x - 6, st.y, 2.5, 0, Math.PI * 2);
-      ctx.arc(st.x + 6, st.y, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2.2;
+    for (let sx = -10; sx <= 10; sx += 5) {
+      ctx.beginPath(); ctx.moveTo(v.x + sx, v.y - 7); ctx.lineTo(v.x + sx, v.y + 7); ctx.stroke();
     }
-
-    ctx.font = "700 12px system-ui, -apple-system, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = isNear ? "#fef08a" : "#e2e8f0";
-    ctx.fillText(st.label, st.x, st.y + 40);
     ctx.restore();
   }
 
-  // Sort players by Y for natural depth overlap
-  const sorted = [...players].sort((a, b) => a.y - b.y);
+  // Cameras (red blinking light when someone is watching!)
+  for (const cam of map.cameras || []) {
+    ctx.save();
+    ctx.fillStyle = "#1e293b";
+    roundRectPath(ctx, cam.x - 10, cam.y - 6, 20, 12, 3);
+    ctx.fill();
+    const blink = state.camsActive && Math.floor(animT * 3) % 2 === 0;
+    ctx.fillStyle = blink ? "#ef4444" : "#475569";
+    ctx.beginPath();
+    ctx.arc(cam.x + 6, cam.y, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Task Stations (pulsing yellow highlight if assigned to viewer!)
+  for (const t of map.tasks || []) {
+    const isMine = myTaskIds.has(t.id);
+    const isNear = opts.highlightId === t.id;
+    ctx.save();
+    const pulse = isMine ? 0.65 + 0.35 * Math.sin(animT * 5) : 0.35;
+    ctx.fillStyle = isMine ? `rgba(250, 204, 21, ${pulse * 0.45})` : "rgba(148, 163, 184, 0.22)";
+    ctx.strokeStyle = isNear ? "#ffffff" : isMine ? "#facc15" : "#64748b";
+    ctx.lineWidth = isMine || isNear ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, isMine ? 16 : 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Stations (Lobby laptop/wardrobe or Skeld emergency/cams/admin/sabotage)
+  for (const st of map.stations || []) {
+    const isNear = opts.highlightId === st.id;
+    const isSabMatch =
+      state.sabotage &&
+      ((st.type === "fix_lights" && state.sabotage.type === "lights") ||
+        (st.type === "fix_comms" && state.sabotage.type === "comms") ||
+        (st.type === "fix_reactor" && state.sabotage.type === "reactor") ||
+        (st.type === "fix_o2" && state.sabotage.type === "o2"));
+
+    ctx.save();
+    ctx.fillStyle = isSabMatch
+      ? `rgba(239, 68, 68, ${0.35 + 0.25 * Math.sin(animT * 8)})`
+      : isNear
+        ? "rgba(250, 204, 21, 0.28)"
+        : "rgba(15, 23, 42, 0.3)";
+    ctx.strokeStyle = isSabMatch ? "#ef4444" : isNear ? "#facc15" : st.color;
+    ctx.lineWidth = isSabMatch || isNear ? 3.5 : 2;
+    ctx.beginPath();
+    ctx.arc(st.x, st.y, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "700 11px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = isSabMatch ? "#fca5a5" : "#f8fafc";
+    ctx.fillText(st.label, st.x, st.y + 32);
+    ctx.restore();
+  }
+
+  // Shapeshifter evidence blobs
+  for (const ev of state.evidence || []) {
+    const c = getColorById(ev.color);
+    ctx.fillStyle = c.main;
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath();
+    ctx.ellipse(ev.x, ev.y + 10, 11, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Visual task effects
+  for (const ve of state.visualEffects || []) {
+    ctx.strokeStyle = "#22d3ee";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(ve.x, ve.y, 22 + 12 * Math.sin(animT * 10), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Dead Bodies
+  for (const b of state.bodies || []) {
+    drawDeadBody(ctx, b, now);
+  }
+
+  // Players (sorted by Y for natural overlap)
+  const sorted = [...renderPlayers]
+    .filter((p) => p.visible !== false && p.x !== null && p.y !== null)
+    .sort((a, b) => a.y - b.y);
   for (const p of sorted) {
+    if (p.inVent && p.id !== state.youId) continue;
+    const isSelf = p.id === state.youId;
+    const alpha = p.invisible ? (isSelf || p.isImpostorTeam ? 0.32 : 0) : (p.connected === false ? 0.5 : 1);
+    if (alpha <= 0) continue;
     drawCrewmate(ctx, p.x, p.y, {
       color: p.color,
       hat: p.hat,
@@ -382,13 +500,101 @@ export function drawLobbyWorld(ctx, canvas, map, players, camera, animT, highlig
       facing: p.facing,
       moving: p.moving,
       animT,
-      name: p.name,
+      isGhost: !p.alive,
+      shielded: p.shielded,
+      name: p.isBot ? `${p.name} [BOT]` : p.name,
       nameColor: p.isImpostorTeam ? "#f87171" : "#f8fafc",
-      alpha: p.connected === false ? 0.5 : 1,
+      alpha: p.inVent ? 0.25 : alpha,
     });
   }
 
   ctx.restore();
+
+  // 2D Raycasting Vision Mask (active match, living players only!)
+  if (!isLobby && state.phase === "playing" && you && you.alive && opts.activeSegments) {
+    const r = Math.min(state.visionRadius || 220, Math.hypot(cw, ch));
+    const poly = computeVisibilityPolygon(camera.x, camera.y, r, opts.activeSegments);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, cw, ch);
+    if (poly.length > 2) {
+      ctx.moveTo(cw / 2 + (poly[0].x - camera.x), ch / 2 + (poly[0].y - camera.y));
+      for (let i = 1; i < poly.length; i++) {
+        ctx.lineTo(cw / 2 + (poly[i].x - camera.x), ch / 2 + (poly[i].y - camera.y));
+      }
+      ctx.closePath();
+    }
+    ctx.fillStyle = "rgba(3, 6, 14, 0.88)";
+    ctx.fill("evenodd");
+    ctx.restore();
+  }
+
+  // Directional arrows around viewer for Noisemaker alerts & Tracker ping
+  if (!isLobby && you) {
+    const drawArrow = (tx, ty, color) => {
+      const ang = Math.atan2(ty - you.y, tx - you.x);
+      const ax = cw / 2 + Math.cos(ang) * 78;
+      const ay = ch / 2 + Math.sin(ang) * 78;
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(ang);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(-8, -8);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-8, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+    if (state.trackPing) drawArrow(state.trackPing.x, state.trackPing.y, "#38bdf8");
+    for (const a of state.alerts || []) {
+      if (a.type === "noisemaker") drawArrow(a.x, a.y, "#ef4444");
+    }
+  }
+}
+
+export function drawMinimap(canvas, map, state, selfPos) {
+  if (!canvas || !map) return;
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  const sx = w / map.width;
+  const sy = h / map.height;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "rgba(10, 16, 28, 0.92)";
+  ctx.fillRect(0, 0, w, h);
+
+  // Corridors
+  ctx.fillStyle = "#475569";
+  for (const c of map.corridors || []) {
+    ctx.fillRect(c.x * sx, c.y * sy, c.w * sx, c.h * sy);
+  }
+  // Rooms
+  for (const r of map.rooms) {
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
+  }
+
+  // Yellow task dots (hidden during Comms for Crewmates)
+  const myTaskIds = new Set((state.tasks || []).filter((t) => !t.done).map((t) => t.id));
+  for (const t of map.tasks || []) {
+    if (!myTaskIds.has(t.id)) continue;
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.arc(t.x * sx, t.y * sy, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Self dot
+  if (selfPos) {
+    ctx.fillStyle = "#22c55e";
+    ctx.beginPath();
+    ctx.arc(selfPos.x * sx, selfPos.y * sy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 export function drawCharacterPreview(canvas, appearance, animT = 0) {
