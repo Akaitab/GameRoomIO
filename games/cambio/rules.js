@@ -507,6 +507,7 @@ export function getPublicState(state, viewerId) {
     deckCount: state.deckCount,
     drawPileCount: state.drawPile.length,
     topDiscard,
+    playedPile: state.discardPile.slice(-14),
     turnPlayerId: current ? current.id : null,
     turnPlayerName: current ? current.nickname : "",
     isMyTurn,

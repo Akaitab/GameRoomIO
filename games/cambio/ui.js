@@ -4,6 +4,11 @@ import { CAMBIO_EVENTS, cardValue } from "./rules.js";
 import { renderAvatarSvg } from "../../client/avatar.js";
 
 const SUIT_SYMBOLS = { S: "♠", H: "♥", D: "♦", C: "♣", R: "★", B: "★" };
+const FACE_ART = {
+  J: "./games/bluff/assets/card-jack.jpg",
+  Q: "./games/bluff/assets/card-queen.jpg",
+  K: "./games/bluff/assets/card-king.jpg",
+};
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -14,6 +19,26 @@ function el(tag, className, text) {
 
 function isRedCard(card) {
   return Boolean(card && (card.suit === "H" || card.suit === "D" || card.suit === "R"));
+}
+
+// Deterministic pseudo-random jitter from card ID so every player sees the same scatter.
+function scatterForId(id) {
+  const str = String(id || "c0");
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const u1 = ((h >>> 0) % 1000) / 1000;
+  h = Math.imul(h ^ (h >>> 13), 1597334677);
+  const u2 = ((h >>> 0) % 1000) / 1000;
+  h = Math.imul(h ^ (h >>> 11), 2246822507);
+  const u3 = ((h >>> 0) % 1000) / 1000;
+  return {
+    deg: (u1 * 60) - 30, // -30° to +30°
+    dx: (u2 * 30) - 15,  // -15px to +15px
+    dy: (u3 * 22) - 11,  // -11px to +11px
+  };
 }
 
 function renderCard(card, opts = {}) {
@@ -28,12 +53,26 @@ function renderCard(card, opts = {}) {
     btn.textContent = "?";
   } else {
     if (isRedCard(card)) btn.classList.add("cb-card--red");
-    const sym = card.rank === "JK" ? "JKR" : `${card.rank}${SUIT_SYMBOLS[card.suit] || ""}`;
-    btn.append(el("span", "", sym));
-    btn.append(el("span", "cb-card-val", `${cardValue(card)} pts`));
+    const faceSrc = FACE_ART[card.rank];
+    if (faceSrc) {
+      btn.classList.add("cb-card--face");
+      const corner = el("span", "cb-card-corner", `${card.rank}${SUIT_SYMBOLS[card.suit] || ""}`);
+      const img = document.createElement("img");
+      img.className = "cb-card-art";
+      img.src = faceSrc;
+      img.alt = card.rank;
+      img.draggable = false;
+      const val = el("span", "cb-card-val cb-card-val--face", `${cardValue(card)}`);
+      btn.append(corner, img, val);
+    } else {
+      const sym = card.rank === "JK" ? "★" : `${card.rank}${SUIT_SYMBOLS[card.suit] || ""}`;
+      btn.append(el("span", "cb-card-main", sym));
+      btn.append(el("span", "cb-card-val", card.rank === "JK" ? "Joker -1" : `${cardValue(card)} pts`));
+    }
   }
   if (opts.selected) btn.classList.add("cb-card--selected");
   if (opts.peek) btn.classList.add("cb-card--peek");
+  if (opts.animateSlide) btn.classList.add("cb-card--slide-in");
   return btn;
 }
 
@@ -43,6 +82,7 @@ function createCambioUI() {
   let refs = {};
   let blindSwapMySlot = null;
   let stickMode = false;
+  let lastActionSeq = 0;
 
   function skinForPlayer(playerId) {
     const list = api && typeof api.getPlayers === "function" ? api.getPlayers() : [];
@@ -55,6 +95,9 @@ function createCambioUI() {
     const youId = api.getYouId();
     const isHost = api.isOwner();
     const me = view.players.find((p) => p.id === youId);
+    const seq = view.lastAction ? view.lastAction.seq : 0;
+    const isNewAction = seq > lastActionSeq;
+    lastActionSeq = seq;
 
     if (view.phase === "peek") {
       refs.turnPill.textContent = "Peek Phase";
@@ -70,9 +113,15 @@ function createCambioUI() {
       refs.cambioPill.textContent = `CAMBIO: ${caller ? caller.nickname : "?"}`;
     }
 
-    refs.status.textContent = (view.lastAction && view.lastAction.text) ? view.lastAction.text : "";
+    if (view.isMyTurn && view.turnStage === "act") {
+      refs.status.textContent = view.drawnSource === "draw"
+        ? "Play Card or swap for one of your cards."
+        : "Swap for one of your cards.";
+    } else {
+      refs.status.textContent = (view.lastAction && view.lastAction.text) ? view.lastAction.text : "";
+    }
 
-    // Center draw / discard / drawn card area
+    // Center table: Deck + Scattered Played Pile + Drawn Card preview
     refs.center.replaceChildren();
     if (view.phase === "finished") {
       const rankList = el("div", "cb-rank-list");
@@ -101,22 +150,38 @@ function createCambioUI() {
       }));
       refs.center.append(drawBox);
 
-      const discBox = el("div", "cb-pile-box");
-      discBox.append(el("span", "cb-pile-label", "Discard"));
-      discBox.append(renderCard(view.topDiscard, {
-        clickable: view.isMyTurn && view.turnStage === "draw" && Boolean(view.topDiscard),
-        disabled: !(view.isMyTurn && view.turnStage === "draw" && Boolean(view.topDiscard)),
-        onClick: () => {
-          stickMode = false;
-          api.sendEvent(CAMBIO_EVENTS.DRAW, { source: "discard" });
-        },
-      }));
-      refs.center.append(discBox);
+      // Scattered played pile (no "Discard" label on top)
+      const playedWrap = el("div", "cb-played-pile");
+      const pile = Array.isArray(view.playedPile) && view.playedPile.length > 0
+        ? view.playedPile
+        : (view.topDiscard ? [view.topDiscard] : []);
+      pile.forEach((card, idx) => {
+        const isTop = idx === pile.length - 1;
+        const { deg, dx, dy } = scatterForId(card.id);
+        const node = renderCard(card, {
+          clickable: isTop && view.isMyTurn && view.turnStage === "draw",
+          disabled: !(isTop && view.isMyTurn && view.turnStage === "draw"),
+          animateSlide: isTop && isNewAction,
+          onClick: isTop
+            ? () => {
+              stickMode = false;
+              api.sendEvent(CAMBIO_EVENTS.DRAW, { source: "discard" });
+            }
+            : null,
+        });
+        node.classList.add("cb-played-card");
+        node.style.setProperty("--cb-deg", `${deg.toFixed(1)}deg`);
+        node.style.setProperty("--cb-dx", `${dx.toFixed(1)}px`);
+        node.style.setProperty("--cb-dy", `${dy.toFixed(1)}px`);
+        node.style.zIndex = String(idx + 1);
+        playedWrap.append(node);
+      });
+      refs.center.append(playedWrap);
 
       if (view.isMyTurn && view.drawnCard) {
         const drawnBox = el("div", "cb-pile-box");
-        drawnBox.append(el("span", "cb-pile-label", "Drawn Card"));
-        drawnBox.append(renderCard(view.drawnCard, { selected: true }));
+        drawnBox.append(el("span", "cb-pile-label", "Drawn"));
+        drawnBox.append(renderCard(view.drawnCard, { selected: true, animateSlide: isNewAction }));
         refs.center.append(drawnBox);
       }
     }
@@ -136,16 +201,16 @@ function createCambioUI() {
         refs.actions.append(cambioBtn);
       }
       if (view.isMyTurn && view.turnStage === "act" && view.drawnSource === "draw") {
-        const discardBtn = el("button", "cb-btn cb-btn--primary", "Discard Drawn Card");
-        discardBtn.type = "button";
-        discardBtn.addEventListener("click", () => api.sendEvent(CAMBIO_EVENTS.DISCARD, {}));
-        refs.actions.append(discardBtn);
+        const playBtn = el("button", "cb-btn cb-btn--primary", "Play Card");
+        playBtn.type = "button";
+        playBtn.addEventListener("click", () => api.sendEvent(CAMBIO_EVENTS.DISCARD, {}));
+        refs.actions.append(playBtn);
       }
       if (view.isMyTurn && view.turnStage === "power") {
         const labels = {
           peek_self: "Queen: Tap 1 of YOUR cards to look at it",
           peek_other: "10: Tap 1 OPPONENT card to look at it",
-          discard_self: "King: Tap 1 of YOUR cards to discard it",
+          discard_self: "King: Tap 1 of YOUR cards to play away",
           blind_swap: blindSwapMySlot === null
             ? "Jack: Tap 1 of YOUR cards to blindly swap"
             : "Jack: Now tap 1 OPPONENT card to swap",
@@ -181,15 +246,29 @@ function createCambioUI() {
       }
     }
 
-    // Player seats & 2x2 grids
-    refs.players.replaceChildren();
-    for (const p of view.players) {
-      if (p.left) continue;
+    // Round table seat placement: viewer sits at bottom (90°), others evenly around the circle
+    refs.seats.replaceChildren();
+    const activePlayers = view.players.filter((p) => !p.left);
+    const myIdx = Math.max(0, activePlayers.findIndex((p) => p.id === youId));
+    const ordered = [
+      ...activePlayers.slice(myIdx),
+      ...activePlayers.slice(0, myIdx),
+    ];
+    const total = ordered.length;
+    ordered.forEach((p, idx) => {
       const isMe = p.id === youId;
       const isTurn = view.phase === "playing" && view.turnPlayerId === p.id;
       const seat = el("div", `cb-seat${isTurn ? " is-turn" : ""}${isMe ? " is-me" : ""}`);
+
+      const angleDeg = 90 + (idx * 360) / Math.max(1, total);
+      const rad = (angleDeg * Math.PI) / 180;
+      const rx = 43;
+      const ry = 40;
+      seat.style.left = `${(50 + Math.cos(rad) * rx).toFixed(2)}%`;
+      seat.style.top = `${(50 + Math.sin(rad) * ry).toFixed(2)}%`;
+
       const head = el("div", "cb-seat-head");
-      head.append(renderAvatarSvg(skinForPlayer(p.id), 32));
+      head.append(renderAvatarSvg(skinForPlayer(p.id), 34));
       head.append(el("span", "", `${p.nickname}${isMe ? " (You)" : ""}`));
       if (view.phase === "finished" && Number.isFinite(p.score)) {
         head.append(el("span", "cb-pill", `${p.score} pts`));
@@ -245,8 +324,8 @@ function createCambioUI() {
         }));
       });
       seat.append(grid);
-      refs.players.append(seat);
-    }
+      refs.seats.append(seat);
+    });
   }
 
   return {
@@ -254,6 +333,7 @@ function createCambioUI() {
       api = hostApi;
       blindSwapMySlot = null;
       stickMode = false;
+      lastActionSeq = 0;
 
       root = el("div", "cb-root");
       const header = el("div", "cb-header");
@@ -263,16 +343,22 @@ function createCambioUI() {
       header.append(refs.turnPill, refs.cambioPill);
 
       refs.status = el("div", "cb-status", "");
-      refs.center = el("div", "cb-center");
       refs.actions = el("div", "cb-actions");
-      refs.players = el("div", "cb-players-grid");
+
+      const tableWrap = el("div", "cb-table-wrap");
+      const table = el("div", "cb-table");
+      refs.center = el("div", "cb-center");
+      refs.seats = el("div", "cb-seats");
+      table.append(refs.center, refs.seats);
+      tableWrap.append(table);
+
       const legend = el(
         "div",
         "cb-rules-chip",
-        "Goal: LOWEST score • Joker -1 • Red K 0 • A 1 • J/Q 10 • Black K 13 • Discard Powers: 10 Look Other · J Blind Swap · Q Look Self · K Discard Self",
+        "Goal: LOWEST score • Joker -1 • Red K 0 • A 1 • J/Q 10 • Black K 13 • Play Powers: 10 Look Other · J Blind Swap · Q Look Self · K Remove Own Card",
       );
 
-      root.append(header, refs.status, refs.center, refs.actions, refs.players, legend);
+      root.append(header, refs.status, refs.actions, tableWrap, legend);
       container.replaceChildren(root);
       render(api.getView());
     },
