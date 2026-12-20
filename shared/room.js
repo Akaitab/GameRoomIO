@@ -705,7 +705,7 @@ export function createRoomHost(options = {}) {
       fail(ERROR_CODES.GAME_ERROR, error && error.message ? error.message : "Invalid game action.");
     }
     room.game.state = result.state;
-    broadcastGameState(room, out);
+    if (!result.silent) broadcastGameState(room, out);
   }
 
   function handle(clientId, message, atOverride) {
@@ -862,11 +862,33 @@ export function createRoomHost(options = {}) {
     return out;
   }
 
+  function tickRealtime(atOverride) {
+    const at = typeof atOverride === "number" ? atOverride : now();
+    const out = makeOutput();
+    try {
+      for (const code of Object.keys(rooms)) {
+        const room = rooms[code];
+        if (!room || !room.game.active || !room.game.id) continue;
+        const mod = games[room.game.id];
+        if (!mod || !mod.tickIntervalMs || typeof mod.tick !== "function") continue;
+        const result = mod.tick(room.game.state, gameContext(room, at));
+        if (result) {
+          room.game.state = result.state;
+          if (result.changed) broadcastGameState(room, out);
+        }
+      }
+    } catch (error) {
+      if (typeof options.onError === "function") options.onError(error);
+    }
+    return out;
+  }
+
   return {
     handle,
     disconnect,
     sweep,
     tick,
+    tickRealtime,
     getRoomCount,
     getRoomCodes,
     inspectRooms,

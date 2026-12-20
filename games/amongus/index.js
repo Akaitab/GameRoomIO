@@ -1,34 +1,27 @@
-// Among Us game module entry point conforming to games/registry.js.
+// Among Us GameModule registration.
 
+import { SIM_TICK_MS } from "./config.js";
 import {
-  AMONGUS_CONFIG,
   AMONGUS_EVENTS,
   createInitialState,
+  getPublicState,
+  onPlayerLeave,
   reduce,
   tick,
-  onPlayerLeave,
-  getPublicState,
 } from "./rules.js";
 import { amongUsUI } from "./ui.js";
 
 export const amongUsGame = Object.freeze({
   id: "amongus",
   title: "Among Us",
-  minPlayers: AMONGUS_CONFIG.MIN_PLAYERS,
-  maxPlayers: AMONGUS_CONFIG.MAX_PLAYERS,
-  events: Object.freeze([
-    AMONGUS_EVENTS.MOVE,
-    AMONGUS_EVENTS.DO_TASK,
-    AMONGUS_EVENTS.KILL,
-    AMONGUS_EVENTS.REPORT,
-    AMONGUS_EVENTS.EMERGENCY,
-    AMONGUS_EVENTS.VOTE,
-    AMONGUS_EVENTS.FINISH_VOTING,
-  ]),
+  minPlayers: 2,
+  maxPlayers: 16,
+  tickIntervalMs: SIM_TICK_MS, // 20 Hz server simulation tick
+  events: AMONGUS_EVENTS,
   createInitialState,
   reduce,
   tick,
-  onPlayerLeave,
   getPublicState,
+  onPlayerLeave,
   ui: amongUsUI,
 });

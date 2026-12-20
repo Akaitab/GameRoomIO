@@ -33,6 +33,7 @@ const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const MAX_MESSAGE_BYTES = 128 * 1024;
 const HEARTBEAT_MS = 30_000;
 const SWEEP_MS = 1_000;
+const REALTIME_TICK_MS = 50; // 20 Hz for real-time game modules
 
 const MIME_TYPES = Object.freeze({
   ".html": "text/html; charset=utf-8",
@@ -563,6 +564,13 @@ export async function startServer(options = {}) {
   }, SWEEP_MS);
   if (typeof sweepTimer.unref === "function") sweepTimer.unref();
 
+  const realtimeTimer = setInterval(() => {
+    if (!stopped && typeof roomHost.tickRealtime === "function") {
+      deliver(roomHost.tickRealtime());
+    }
+  }, REALTIME_TICK_MS);
+  if (typeof realtimeTimer.unref === "function") realtimeTimer.unref();
+
   const heartbeatTimer = setInterval(() => {
     if (stopped) return;
     for (const client of clients.values()) {
@@ -580,6 +588,7 @@ export async function startServer(options = {}) {
     if (stopped) return;
     stopped = true;
     clearInterval(sweepTimer);
+    clearInterval(realtimeTimer);
     clearInterval(heartbeatTimer);
     for (const client of [...clients.values()]) client.terminate();
     clients.clear();

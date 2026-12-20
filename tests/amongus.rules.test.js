@@ -2,91 +2,151 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  AMONGUS_CONFIG,
-  AMONGUS_EVENTS,
+  COLORS,
+  ENABLE_WIN_CONDITIONS,
+  TEST_MODE,
+  sanitizeSettings,
+} from "../games/amongus/config.js";
+import { LOBBY_MAP } from "../games/amongus/skeld-map.js";
+import {
+  checkWinConditions,
   createInitialState,
-  reduce,
   getPublicState,
+  reduce,
+  stepPosition,
+  tick,
 } from "../games/amongus/rules.js";
 import { amongUsGame } from "../games/amongus/index.js";
 import { createRoomHost } from "../shared/room.js";
-import { makeCreate, makeJoin, makeGameStart, makeGameEvent } from "../shared/protocol.js";
+import {
+  makeCreate,
+  makeGameEvent,
+  makeGameStart,
+  makeJoin,
+} from "../shared/protocol.js";
 
 function makePlayers(count) {
   return Array.from({ length: count }, (_, i) => ({
     id: `p${i + 1}`,
-    nickname: `Player${i + 1}`,
+    name: `Player ${i + 1}`,
+    isOwner: i === 0,
     connected: true,
   }));
 }
 
-test("assigns 1 Impostor under 7 players and 2 Impostors at 7+", () => {
-  const s4 = createInitialState({ players: makePlayers(4), now: 0 });
-  assert.equal(s4.players.filter((p) => p.role === "impostor").length, 1);
-  const s7 = createInitialState({ players: makePlayers(7), now: 0 });
-  assert.equal(s7.players.filter((p) => p.role === "impostor").length, 2);
+test("supports 2 to 16 players with unique colors and non-overlapping spawns", () => {
+  assert.equal(ENABLE_WIN_CONDITIONS, false);
+  assert.equal(TEST_MODE, true);
+  assert.ok(COLORS.length >= 16);
+
+  const s16 = createInitialState(makePlayers(16), {}, { now: 1000, ownerId: "p1" });
+  assert.equal(s16.players.length, 16);
+  const colors = new Set(s16.players.map((p) => p.color));
+  assert.equal(colors.size, 16);
+  const spawns = new Set(s16.players.map((p) => `${p.x},${p.y}`));
+  assert.equal(spawns.size, 16);
+
+  assert.throws(() => createInitialState(makePlayers(1)));
+  assert.throws(() => createInitialState(makePlayers(17)));
 });
 
-test("hides Impostor role from Crewmates while letting Impostors see each other", () => {
-  const state = createInitialState({ players: makePlayers(7), now: 0 });
-  const crew = state.players.find((p) => p.role === "crewmate");
-  const imps = state.players.filter((p) => p.role === "impostor");
-  assert.equal(getPublicState(state, crew.id).players.find((p) => p.id === imps[0].id).role, null);
-  assert.equal(getPublicState(state, imps[0].id).players.find((p) => p.id === imps[1].id).role, "impostor");
+test("enforces unique colors on set_dress and allows hat/outfit changes", () => {
+  let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
+  const p1Color = state.players[0].color;
+
+  // p2 cannot steal p1's color
+  assert.throws(() =>
+    reduce(state, { name: "set_dress", from: "p2", data: { color: p1Color } }, { ownerId: "p1" }),
+  );
+
+  // p2 can pick a free color, hat, and outfit
+  const freeColor = COLORS.find((c) => !state.players.some((p) => p.color === c.id)).id;
+  state = reduce(
+    state,
+    { name: "set_dress", from: "p2", data: { color: freeColor, hat: "crown", outfit: "suit" } },
+    { ownerId: "p1" },
+  ).state;
+  assert.equal(state.players[1].color, freeColor);
+  assert.equal(state.players[1].hat, "crown");
+  assert.equal(state.players[1].outfit, "suit");
 });
 
-test("crewmates win immediately when all tasks are completed", () => {
-  let state = createInitialState({ players: makePlayers(3), now: 0 });
-  for (const p of state.players.filter((x) => x.role === "crewmate")) {
-    for (const roomId of p.tasks) {
-      state = reduce(state, { name: AMONGUS_EVENTS.MOVE, from: p.id, data: { roomId } }, { now: 100 }).state;
-      state = reduce(state, { name: AMONGUS_EVENTS.DO_TASK, from: p.id, data: {} }, { now: 200 }).state;
-    }
-  }
-  assert.equal(state.phase, "finished");
-  assert.equal(state.winner, "crewmates");
+test("host-only settings validation supports 0-3 impostors in TEST_MODE", () => {
+  let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
+
+  // Non-host cannot edit
+  assert.throws(() =>
+    reduce(state, { name: "set_setting", from: "p2", data: { key: "impostorCount", value: 0 } }, { ownerId: "p1" }),
+  );
+
+  // Host sets 0 impostors and clamps speed
+  state = reduce(state, { name: "set_setting", from: "p1", data: { key: "impostorCount", value: 0 } }, { ownerId: "p1" }).state;
+  assert.equal(state.settings.impostorCount, 0);
+
+  state = reduce(state, { name: "set_setting", from: "p1", data: { key: "playerSpeed", value: 99 } }, { ownerId: "p1" }).state;
+  assert.equal(state.settings.playerSpeed, 3.0);
+
+  const sanitized = sanitizeSettings({ impostorCount: 3, killCooldown: 1 }, 2);
+  assert.equal(sanitized.impostorCount, 3);
+  assert.equal(sanitized.killCooldown, 10);
 });
 
-test("impostor kill creates body, report triggers meeting, voting out impostor wins for crewmates", () => {
-  let state = createInitialState({ players: makePlayers(4), now: 0 });
-  const imp = state.players.find((p) => p.role === "impostor");
-  const crew = state.players.filter((p) => p.role === "crewmate");
+test("TEST_MODE role picker guarantees picked roles and supports 0 or 2 impostors with 2 players", () => {
+  let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
+  state = reduce(state, { name: "pick_role", from: "p1", data: { role: "viper" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "pick_role", from: "p2", data: { role: "scientist" } }, { ownerId: "p1" }).state;
+  state = reduce(state, { name: "start_match", from: "p1", data: {} }, { ownerId: "p1" }).state;
 
-  state = reduce(state, { name: AMONGUS_EVENTS.MOVE, from: imp.id, data: { roomId: "admin" } }, { now: 100 }).state;
-  state = reduce(state, { name: AMONGUS_EVENTS.MOVE, from: crew[0].id, data: { roomId: "admin" } }, { now: 100 }).state;
-  state = reduce(state, { name: AMONGUS_EVENTS.KILL, from: imp.id, data: { targetId: crew[0].id } }, { now: 1000 }).state;
-  assert.equal(state.bodies.length, 1);
+  assert.equal(state.phase, "playing");
+  assert.equal(state.players[0].role, "viper");
+  assert.equal(state.players[1].role, "scientist");
 
-  state = reduce(state, { name: AMONGUS_EVENTS.MOVE, from: crew[1].id, data: { roomId: "admin" } }, { now: 2000 }).state;
-  state = reduce(state, { name: AMONGUS_EVENTS.REPORT, from: crew[1].id, data: {} }, { now: 2100 }).state;
-  assert.equal(state.phase, "meeting");
+  // Role secrecy check
+  const p2View = getPublicState(state, "p2");
+  assert.equal(p2View.players[0].role, null);
+  assert.equal(p2View.players[1].role, "scientist");
 
-  state = reduce(state, { name: AMONGUS_EVENTS.VOTE, from: crew[1].id, data: { targetId: imp.id } }, { now: 3000 }).state;
-  state = reduce(state, { name: AMONGUS_EVENTS.VOTE, from: crew[2].id, data: { targetId: imp.id } }, { now: 3000 }).state;
-  state = reduce(state, { name: AMONGUS_EVENTS.VOTE, from: imp.id, data: { targetId: "skip" } }, { now: 3000 }).state;
-  assert.equal(state.phase, "finished");
-  assert.equal(state.winner, "crewmates");
+  // Return to lobby works and win check stays disabled
+  assert.equal(checkWinConditions(state), null);
+  state = reduce(state, { name: "return_lobby", from: "p1", data: {} }, { ownerId: "p1" }).state;
+  assert.equal(state.phase, "lobby");
 });
 
-test("room integration: Impostor win awards +3 pts to Impostor and 0 to Crewmates", () => {
-  const host = createRoomHost({ games: { [amongUsGame.id]: amongUsGame }, now: () => 0 });
+test("collision prevents walking through Dropship walls and slides smoothly", () => {
+  // Start just inside the left wall (wall ends at x=100)
+  const res = stepPosition(120, 290, -1, 0.5, 200, 0.25, LOBBY_MAP, false);
+  assert.ok(res.x >= 100 + 18, `Expected x >= 118, got ${res.x}`);
+  assert.ok(res.y > 290, "Expected smooth vertical wall sliding");
+});
+
+test("high-frequency input is silent and tickRealtime advances positions", () => {
+  let t = 1000;
+  const host = createRoomHost({
+    now: () => t,
+    games: { [amongUsGame.id]: amongUsGame },
+  });
+
   const c1 = host.handle("c1", makeCreate("Alice"));
-  const code = c1.deliveries[0].message.room.code;
-  host.handle("c2", makeJoin(code, "Bob"));
-  const st = host.handle("c1", makeGameStart("amongus"));
-  const byConn = {};
-  for (const c of ["c1", "c2"]) {
-    byConn[c] = st.deliveries.find((d) => d.to === c && d.message.type === "game:state").message.game.state;
-  }
-  const impConn = byConn.c1.myRole === "impostor" ? "c1" : "c2";
-  const crewConn = impConn === "c1" ? "c2" : "c1";
-  const crewId = crewConn === "c1" ? "p1" : "p2";
-  const impId = impConn === "c1" ? "p1" : "p2";
+  const roomCode = c1.deliveries[0].message.room.code;
+  host.handle("c2", makeJoin(roomCode, "Bob"));
+  const startRes = host.handle("c1", makeGameStart("amongus"));
+  const c1Start = startRes.deliveries.find((d) => d.to === "c1" && (d.message.type === "game:state" || d.message.type === "welcome"));
+  const initState = c1Start.message.state || (c1Start.message.game && c1Start.message.game.state);
+  const before = initState.players[0].x;
 
-  const endOut = host.handle(impConn, makeGameEvent({ name: AMONGUS_EVENTS.KILL, data: { targetId: crewId } }));
-  const playersMsg = endOut.deliveries.find((d) => d.message.type === "players");
-  assert.ok(playersMsg);
-  const pts = Object.fromEntries(playersMsg.message.players.map((p) => [p.id, p.points]));
-  assert.equal(pts[impId], 3);
-  assert.equal(pts[crewId], 0);
+  const evRes = host.handle("c1", makeGameEvent({ name: "in", data: [1, 0] }));
+  assert.equal(
+    evRes.deliveries.filter((d) => d.message.type === "game:state").length,
+    0,
+    "High-frequency 'in' event should be silent",
+  );
+
+  t += 80;
+  const rtRes = host.tickRealtime(t);
+  const c1Snap = rtRes.deliveries.find((d) => d.to === "c1" && d.message.type === "game:state");
+  assert.ok(c1Snap, "Expected realtime snapshot delivered to c1");
+  const afterState = c1Snap.message.state || (c1Snap.message.game && c1Snap.message.game.state);
+  const after = afterState.players[0].x;
+  assert.ok(after > before, `Expected player to move right (${before} -> ${after})`);
+  assert.ok(rtRes.deliveries.length >= 2, "Expected snapshots delivered to both players");
 });

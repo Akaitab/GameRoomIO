@@ -1,255 +1,439 @@
-/* Among Us spaceship styles. Zero external dependencies. */
+/* Among Us real-time game module styles — zero external dependencies or images. */
 
 .au-root {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 22px;
-  background: radial-gradient(circle at top, #1e1b4b 0%, #090d1a 75%);
+  width: 100%;
+  min-height: 520px;
+  height: calc(100vh - 110px);
+  max-height: 760px;
+  background: #090e1a;
   color: #f8fafc;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
 }
 
-.au-header {
+.au-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #090e1a;
+}
+
+.au-hud-top {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+  z-index: 10;
+  flex-wrap: wrap;
+}
+
+.au-hud-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  flex-wrap: wrap;
 }
 
 .au-pill {
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 0.84rem;
-  font-weight: 800;
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.au-pill--impostor {
-  background: rgba(239, 68, 68, 0.25);
-  color: #fca5a5;
-  border: 1px solid #ef4444;
-}
-
-.au-pill--crewmate {
-  background: rgba(56, 189, 248, 0.22);
-  color: #bae6fd;
-  border: 1px solid #38bdf8;
-}
-
-.au-taskbar-wrap {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 0.8rem;
-  font-weight: 800;
-}
-
-.au-taskbar {
-  flex: 1;
-  height: 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  overflow: hidden;
-}
-
-.au-taskbar-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #22c55e, #4ade80);
-  transition: width 0.25s ease;
-}
-
-.au-status {
-  text-align: center;
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: #fef08a;
-}
-
-.au-map {
-  position: relative;
-  width: 100%;
-  min-height: 360px;
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.14) 1px, transparent 2px),
-    radial-gradient(circle at 75% 35%, rgba(255, 255, 255, 0.12) 1px, transparent 2px),
-    radial-gradient(circle at 40% 80%, rgba(255, 255, 255, 0.1) 1px, transparent 2px),
-    #0f172a;
-  border: 2px solid rgba(148, 163, 184, 0.35);
-  overflow: hidden;
-}
-
-.au-room {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  width: 40%;
-  max-width: 240px;
-  min-height: 112px;
-  padding: 10px;
-  border-radius: 14px;
-  background: rgba(51, 65, 85, 0.85);
-  border: 2px solid rgba(148, 163, 184, 0.45);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.35);
   color: #f8fafc;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
 }
 
-.au-room.is-here {
-  border-color: #38bdf8;
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
-  background: rgba(30, 58, 138, 0.8);
-}
-
-.au-room.has-task {
-  border-color: #fef08a;
-}
-
-.au-room.has-body {
+.au-pill-role-imp {
   border-color: #ef4444;
-  background: rgba(127, 29, 29, 0.72);
-}
-
-.au-room-title {
-  font-size: 0.84rem;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-}
-
-.au-room-badge {
-  font-size: 0.68rem;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(254, 240, 138, 0.25);
-  color: #fef08a;
-}
-
-.au-room-players {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-}
-
-.au-crew-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.65);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.au-crew-chip.is-impostor {
   color: #fca5a5;
-  border: 1px solid #ef4444;
 }
 
-.au-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
+.au-pill-role-crew {
+  border-color: #38bdf8;
+  color: #bae6fd;
 }
 
 .au-btn {
-  padding: 9px 16px;
+  appearance: none;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(30, 41, 59, 0.92);
+  color: #f8fafc;
   border-radius: 10px;
-  border: 0;
-  font-weight: 800;
-  font-size: 0.88rem;
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
+  transition: transform 0.08s ease, background 0.15s ease;
+}
+
+.au-btn:hover:not(:disabled) {
+  background: rgba(51, 65, 85, 0.95);
+}
+
+.au-btn:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .au-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
-.au-btn--task {
-  background: #22c55e;
-  color: #052e16;
+.au-btn-primary {
+  background: #16a34a;
+  border-color: #4ade80;
+  color: #fff;
 }
 
-.au-btn--kill {
+.au-btn-primary:hover:not(:disabled) {
+  background: #15803d;
+}
+
+.au-btn-danger {
   background: #dc2626;
-  color: #ffffff;
+  border-color: #f87171;
+  color: #fff;
 }
 
-.au-btn--report {
-  background: #f97316;
-  color: #ffffff;
+.au-btn-accent {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #fff;
 }
 
-.au-btn--emergency {
-  background: #ef4444;
-  color: #ffffff;
+/* TEST_MODE role picker bar */
+.au-test-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(120, 53, 15, 0.85);
+  border: 1px solid #f59e0b;
+  padding: 4px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fef3c7;
 }
 
-.au-btn--ghost {
-  background: rgba(255, 255, 255, 0.16);
+.au-test-select {
+  background: #1e293b;
   color: #f8fafc;
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.au-vote-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
+/* Bottom controls: mobile joystick + action buttons */
+.au-hud-bottom {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 10;
 }
 
-.au-vote-card {
+.au-joystick {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.42);
+  border: 2px solid rgba(226, 232, 240, 0.35);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.au-joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  margin-top: -24px;
+  border-radius: 50%;
+  background: rgba(226, 232, 240, 0.55);
+  border: 2px solid #f8fafc;
+  pointer-events: none;
+}
+
+.au-action-btns {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  pointer-events: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.au-use-btn {
+  min-width: 96px;
+  min-height: 54px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid #38bdf8;
+  color: #e0f2fe;
+}
+
+.au-use-btn:not(:disabled) {
+  background: #0284c7;
+  color: #fff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.5);
+}
+
+/* Modal overlays (Rules Laptop & Dress Area) */
+.au-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  z-index: 30;
+}
+
+.au-modal {
+  background: #0f172a;
+  border: 2px solid #475569;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 680px;
+  max-height: 92%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.65);
+}
+
+.au-modal-header {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 2px solid transparent;
-  color: #f8fafc;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+}
+
+.au-modal-title {
+  font-size: 16px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.au-modal-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  touch-action: pan-y;
+}
+
+.au-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 16px;
+  background: #0b1220;
+  border-bottom: 1px solid #334155;
+  flex-wrap: wrap;
+}
+
+.au-tab {
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.au-vote-card.is-picked {
+.au-tab.is-active {
+  background: #0284c7;
   border-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.2);
+  color: #fff;
 }
 
-.au-vote-card.is-dead {
-  opacity: 0.45;
-  cursor: default;
+/* Settings rows */
+.au-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  background: rgba(30, 41, 59, 0.6);
+  border-radius: 8px;
+  font-size: 13px;
 }
 
-.au-banner {
-  padding: 14px;
-  border-radius: 14px;
+.au-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.au-step-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #334155;
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.au-step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.au-step-val {
+  min-width: 58px;
   text-align: center;
-  font-size: 1.25rem;
-  font-weight: 900;
+  font-weight: 700;
+  color: #e2e8f0;
 }
 
-.au-banner--crewmates {
-  background: rgba(34, 197, 94, 0.25);
-  border: 2px solid #22c55e;
-  color: #bbf7d0;
+.au-role-section-title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin-top: 6px;
 }
 
-.au-banner--impostors {
-  background: rgba(239, 68, 68, 0.25);
-  border: 2px solid #ef4444;
-  color: #fecaca;
+/* Dress area layout */
+.au-dress-layout {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 560px) {
+  .au-dress-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.au-preview-box {
+  background: radial-gradient(circle at 50% 60%, #334155, #0f172a);
+  border: 1px solid #475569;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+
+.au-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.au-swatch {
+  height: 36px;
+  border-radius: 8px;
+  border: 2px solid #1e293b;
+  cursor: pointer;
+  position: relative;
+}
+
+.au-swatch.is-selected {
+  border-color: #facc15;
+  box-shadow: 0 0 0 2px #facc15;
+}
+
+.au-swatch:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+  filter: grayscale(0.7);
+}
+
+.au-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.au-chip {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.au-chip.is-selected {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.au-match-banner {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid #38bdf8;
+  border-radius: 12px;
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  z-index: 12;
+  max-width: 90%;
+}
+
+.au-error-toast {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(127, 29, 29, 0.95);
+  border: 1px solid #f87171;
+  color: #fee2e2;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  z-index: 40;
+}
+
+.au-hidden {
+  display: none !important;
 }
