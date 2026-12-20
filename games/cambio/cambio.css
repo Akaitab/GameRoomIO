@@ -1,0 +1,233 @@
+/* Cambio (Cabo) table styles. Zero external dependencies. */
+
+.cb-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 22px;
+  background: radial-gradient(circle at top, #0f766e 0%, #064e3b 70%, #022c22 100%);
+  color: #f8fafc;
+  box-shadow: 0 18px 40px rgba(2, 44, 34, 0.45);
+}
+
+.cb-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.cb-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.cb-pill--cambio {
+  background: #ef4444;
+  color: #fff;
+}
+
+.cb-status {
+  text-align: center;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #fef08a;
+  min-height: 1.3em;
+}
+
+.cb-center {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.cb-pile-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.cb-pile-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #cbd5e1;
+}
+
+.cb-card {
+  width: 62px;
+  height: 88px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 1.15rem;
+  background: #ffffff;
+  color: #0f172a;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  padding: 0;
+}
+
+.cb-card:hover:not(:disabled) {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+
+.cb-card:disabled {
+  cursor: default;
+  opacity: 0.92;
+}
+
+.cb-card--red {
+  color: #dc2626;
+}
+
+.cb-card--back {
+  background: repeating-linear-gradient(
+    45deg,
+    #312e81,
+    #312e81 6px,
+    #4338ca 6px,
+    #4338ca 12px
+  );
+  color: #e0e7ff;
+  border-color: #c7d2fe;
+}
+
+.cb-card--selected {
+  outline: 3px solid #fef08a;
+  transform: translateY(-4px);
+}
+
+.cb-card--peek {
+  outline: 3px solid #38bdf8;
+}
+
+.cb-card-val {
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #475569;
+  margin-top: 2px;
+}
+
+.cb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.cb-btn {
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 0;
+  font-weight: 800;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.cb-btn--primary {
+  background: #fef08a;
+  color: #0f172a;
+}
+
+.cb-btn--danger {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.cb-btn--ghost {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}
+
+.cb-players-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 12px;
+}
+
+.cb-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid transparent;
+}
+
+.cb-seat.is-turn {
+  border-color: #fef08a;
+  background: rgba(254, 240, 138, 0.12);
+}
+
+.cb-seat.is-me {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.cb-seat-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
+.cb-hand-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 62px);
+  gap: 8px;
+  justify-content: center;
+}
+
+.cb-rules-chip {
+  font-size: 0.74rem;
+  color: #d1fae5;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.cb-rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.cb-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.cb-rank-row.is-rank-1 {
+  background: rgba(250, 204, 21, 0.28);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+}

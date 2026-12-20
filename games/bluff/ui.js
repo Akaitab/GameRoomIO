@@ -812,6 +812,53 @@ function createBluffUI() {
       refs.pileChip = el("span", "bluff-chip", "Pile: 0");
       chips.append(refs.rankChip, refs.turnChip, refs.timerChip, refs.pileChip);
       refs.lastClaim = el("span", "bluff-last-claim", "");
+      const deckInfoBtn = el("button", "bluff-mute-btn bluff-info-btn", "ℹ Cards");
+      deckInfoBtn.type = "button";
+      deckInfoBtn.setAttribute("aria-label", "Show total card counts");
+
+      const deckInfoModal = el("div", "bluff-deck-modal");
+      deckInfoModal.hidden = true;
+      deckInfoModal.addEventListener("click", (e) => {
+        if (e.target === deckInfoModal) deckInfoModal.hidden = true;
+      });
+
+      function openDeckInfo() {
+        const view = api ? api.getView() : null;
+        const decks = (view && Number.isFinite(view.deckCount) && view.deckCount > 0) ? view.deckCount : 1;
+        const perRank = decks * 4;
+        const ranks = [
+          ["A", "Aces"], ["2", "2s"], ["3", "3s"], ["4", "4s"], ["5", "5s"],
+          ["6", "6s"], ["7", "7s"], ["8", "8s"], ["9", "9s"], ["10", "10s"],
+          ["J", "Jacks"], ["Q", "Queens"], ["K", "Kings"],
+        ];
+        const card = el("div", "bluff-deck-card");
+        const head = el("div", "bluff-deck-head");
+        head.append(el("h3", "", `Deck Breakdown (${decks} deck${decks === 1 ? "" : "s"} • ${decks * 52} cards)`));
+        const closeBtn = el("button", "bluff-deck-close", "✕");
+        closeBtn.type = "button";
+        closeBtn.addEventListener("click", () => { deckInfoModal.hidden = true; });
+        head.append(closeBtn);
+        card.append(head);
+
+        const grid = el("div", "bluff-deck-grid");
+        for (const [sym, label] of ranks) {
+          const cell = el("div", "bluff-deck-cell");
+          cell.append(el("span", "bluff-deck-rank", sym));
+          cell.append(el("span", "bluff-deck-label", label));
+          cell.append(el("strong", "bluff-deck-count", `×${perRank}`));
+          grid.append(cell);
+        }
+        card.append(grid);
+        card.append(el("p", "bluff-deck-note", `Each deck has 4 of every card (1 per suit). With ${decks} deck${decks === 1 ? "" : "s"}, there are ${perRank} of each rank in total.`));
+        deckInfoModal.replaceChildren(card);
+        deckInfoModal.hidden = false;
+      }
+
+      deckInfoBtn.addEventListener("click", () => {
+        if (deckInfoModal.hidden) openDeckInfo();
+        else deckInfoModal.hidden = true;
+      });
+
       refs.muteBtn = el("button", "bluff-mute-btn", bluffSound.isMuted() ? "Muted" : "Sound");
       refs.muteBtn.type = "button";
       refs.muteBtn.addEventListener("click", () => {
@@ -819,7 +866,8 @@ function createBluffUI() {
         refs.muteBtn.textContent = isMuted ? "Muted" : "Sound";
         if (!isMuted) bluffSound.playCard();
       });
-      infoBar.append(chips, refs.lastClaim, refs.muteBtn);
+      infoBar.append(chips, refs.lastClaim, deckInfoBtn, refs.muteBtn);
+      root.append(deckInfoModal);
 
       const stage = el("div", "bluff-stage");
       const tableWrap = el("div", "bluff-table-wrap");

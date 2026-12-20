@@ -221,10 +221,28 @@ function createDrawUI() {
       refs.overlay.append(el("div", "dr-word-display", view.wordDisplay || ""));
     } else if (view.phase === "finished") {
       refs.overlay.hidden = false;
-      refs.overlay.append(el("h3", "", "Final Rankings"));
+      const card = el("div", "dr-rankings-card");
+      card.append(el("h3", "dr-rankings-title", "🏆 Final Rankings"));
+      const list = el("div", "dr-rankings-list");
+      const medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
+      const lobbyPts = { 1: "+3 lobby", 2: "+2 lobby", 3: "+1 lobby" };
       for (const r of view.rankings || []) {
-        refs.overlay.append(el("div", "", `#${r.rank} ${r.nickname} — ${r.score} pts`));
+        const row = el("div", `dr-rank-row${r.rank <= 3 ? ` is-rank-${r.rank}` : ""}`);
+        row.append(el("span", "dr-rank-medal", medals[r.rank] || `#${r.rank}`));
+        const av = el("span", "dr-rank-avatar");
+        av.append(renderAvatarSvg(skinForPlayer(r.playerId), 34));
+        row.append(av);
+        row.append(el("span", "dr-rank-name", r.nickname));
+        const right = el("span", "dr-rank-scores");
+        right.append(el("strong", "dr-rank-pts", `${r.score} pts`));
+        if (lobbyPts[r.rank]) {
+          right.append(el("span", "dr-rank-lobby", lobbyPts[r.rank]));
+        }
+        row.append(right);
+        list.append(row);
       }
+      card.append(list);
+      refs.overlay.append(card);
       const actions = el("div", "dr-word-choices");
       const back = el("button", "dr-tool-btn", "Back to lobby");
       back.type = "button";

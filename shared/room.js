@@ -321,7 +321,7 @@ export function createRoomHost(options = {}) {
           if (p.role !== "mafia") awards.push({ playerId: p.id, gain: 1 });
         }
       }
-    } else if (room.game.id === "draw" && Array.isArray(state.rankings)) {
+    } else if ((room.game.id === "draw" || room.game.id === "cambio") && Array.isArray(state.rankings)) {
       const ptsByRank = { 1: 3, 2: 2, 3: 1 };
       for (const entry of state.rankings) {
         const gain = ptsByRank[entry.rank] || 0;

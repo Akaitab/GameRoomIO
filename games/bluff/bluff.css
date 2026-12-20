@@ -1226,3 +1226,99 @@
   86% { transform: scale(1.08); }
   100% { transform: scale(1); }
 }
+
+/* Bluff Deck Info Button & Modal */
+.bluff-info-btn {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(147, 197, 253, 0.55);
+}
+
+.bluff-deck-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.bluff-deck-modal[hidden] {
+  display: none !important;
+}
+
+.bluff-deck-card {
+  width: min(460px, 100%);
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #064e3b, #0f172a);
+  border: 2px solid rgba(250, 204, 21, 0.45);
+  color: #f8fafc;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.bluff-deck-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.bluff-deck-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #fef08a;
+}
+
+.bluff-deck-close {
+  border: 0;
+  border-radius: 999px;
+  width: 30px;
+  height: 30px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.bluff-deck-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+
+.bluff-deck-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.bluff-deck-rank {
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.bluff-deck-label {
+  font-size: 0.7rem;
+  color: #cbd5e1;
+}
+
+.bluff-deck-count {
+  font-size: 0.92rem;
+  color: #86efac;
+}
+
+.bluff-deck-note {
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+  text-align: center;
+}

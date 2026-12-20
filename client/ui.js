@@ -60,9 +60,10 @@ export function createUI(handlers) {
     voteMafiaBadge: byId("vote-mafia-badge"),
     startDrawBtn: byId("start-draw-btn"),
     voteDrawBadge: byId("vote-draw-badge"),
+    startCambioBtn: byId("start-cambio-btn"),
+    voteCambioBadge: byId("vote-cambio-badge"),
     gameStageBar: byId("game-stage-bar"),
     activeGameBadge: byId("active-game-badge"),
-    chatToggleBtn: byId("chat-toggle-btn"),
     backToLobbyBtn: byId("back-to-lobby-btn"),
     gameHost: byId("game-host"),
     appRoot: document.querySelector(".app"),
@@ -101,7 +102,6 @@ export function createUI(handlers) {
   let mountedGameModule = null;
   let currentGameView = null;
   let currentOwnerId = null;
-  let chatOpenInGame = false;
 
   const chat = createChatView({
     list: elements.chatList,
@@ -185,8 +185,7 @@ export function createUI(handlers) {
     currentYouId = null;
     currentOwnerId = null;
     connected = false;
-    chatOpenInGame = false;
-    elements.lobbyScreen.classList.remove("is-in-game", "is-chat-open");
+    elements.lobbyScreen.classList.remove("is-in-game", "is-chat-open", "is-pictorial");
     chat.setEnabled(false);
     document.title = "Game Room";
   }
@@ -234,6 +233,7 @@ export function createUI(handlers) {
     const canStartImposter = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const canStartMafia = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const canStartDraw = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
+    const canStartCambio = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const votes = room.gameVotes && typeof room.gameVotes === "object" ? room.gameVotes : {};
 
     elements.startBluffBtn.hidden = false;
@@ -252,19 +252,26 @@ export function createUI(handlers) {
     elements.startDrawBtn.disabled = isOwner ? (!canStartDraw || !connected) : !connected;
     elements.startDrawBtn.dataset.mode = isOwner ? "start" : "vote";
 
+    elements.startCambioBtn.hidden = false;
+    elements.startCambioBtn.disabled = isOwner ? (!canStartCambio || !connected) : !connected;
+    elements.startCambioBtn.dataset.mode = isOwner ? "start" : "vote";
+
     const bluffVotes = Array.isArray(votes.bluff) ? votes.bluff.length : 0;
     const imposterVotes = Array.isArray(votes.imposter) ? votes.imposter.length : 0;
     const mafiaVotes = Array.isArray(votes.mafia) ? votes.mafia.length : 0;
     const drawVotes = Array.isArray(votes.draw) ? votes.draw.length : 0;
+    const cambioVotes = Array.isArray(votes.cambio) ? votes.cambio.length : 0;
     elements.startBluffBtn.style.order = String(-bluffVotes);
     elements.startImposterBtn.style.order = String(-imposterVotes);
     elements.startMafiaBtn.style.order = String(-mafiaVotes);
     elements.startDrawBtn.style.order = String(-drawVotes);
+    elements.startCambioBtn.style.order = String(-cambioVotes);
 
     syncTileVotes(elements.startBluffBtn, elements.voteBluffBadge, votes.bluff, youId);
     syncTileVotes(elements.startImposterBtn, elements.voteImposterBadge, votes.imposter, youId);
     syncTileVotes(elements.startMafiaBtn, elements.voteMafiaBadge, votes.mafia, youId);
     syncTileVotes(elements.startDrawBtn, elements.voteDrawBadge, votes.draw, youId);
+    syncTileVotes(elements.startCambioBtn, elements.voteCambioBadge, votes.cambio, youId);
 
     elements.lobbyGameHint.textContent = isOwner
       ? "Choose a game to start"
@@ -286,9 +293,7 @@ export function createUI(handlers) {
     elements.gameHost.replaceChildren();
     elements.gameHost.hidden = true;
     elements.gameStageBar.hidden = true;
-    elements.lobbyScreen.classList.remove("is-in-game", "is-chat-open");
-    elements.chatToggleBtn.setAttribute("aria-expanded", "false");
-    chatOpenInGame = false;
+    elements.lobbyScreen.classList.remove("is-in-game", "is-chat-open", "is-pictorial");
   }
 
   function updateGame(game, registry, room, youId) {
@@ -312,6 +317,7 @@ export function createUI(handlers) {
     elements.gameHost.hidden = false;
     elements.gameStageBar.hidden = false;
     elements.lobbyScreen.classList.add("is-in-game");
+    elements.lobbyScreen.classList.toggle("is-pictorial", mod.id === "draw");
     elements.activeGameBadge.textContent = `Playing ${mod.title || mod.id}`;
     elements.backToLobbyBtn.hidden = currentYouId !== currentOwnerId;
     if (room) document.title = `${mod.title || mod.id} | Room ${room.code}`;
@@ -321,6 +327,7 @@ export function createUI(handlers) {
       elements.gameHost.hidden = false;
       elements.gameStageBar.hidden = false;
       elements.lobbyScreen.classList.add("is-in-game");
+      elements.lobbyScreen.classList.toggle("is-pictorial", mod.id === "draw");
       mountedGameId = mod.id;
       mountedGameModule = mod;
       currentGameView = game.state;
@@ -578,15 +585,18 @@ export function createUI(handlers) {
     }
   });
 
+  elements.startCambioBtn.addEventListener("click", () => {
+    if (elements.startCambioBtn.dataset.mode === "vote") {
+      handlers.onVoteGame("cambio");
+    } else {
+      handlers.onStartGame("cambio");
+    }
+  });
+
   elements.backToLobbyBtn.addEventListener("click", () => {
     handlers.onStopGame();
   });
 
-  elements.chatToggleBtn.addEventListener("click", () => {
-    chatOpenInGame = !chatOpenInGame;
-    elements.lobbyScreen.classList.toggle("is-chat-open", chatOpenInGame);
-    elements.chatToggleBtn.setAttribute("aria-expanded", String(chatOpenInGame));
-  });
 
   // Start on the home screen with the create tab selected.
   setHomeMode("create");

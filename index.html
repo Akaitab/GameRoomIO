@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="./games/imposter/imposter.css">
   <link rel="stylesheet" href="./games/mafia/mafia.css">
   <link rel="stylesheet" href="./games/draw/draw.css">
+  <link rel="stylesheet" href="./games/cambio/cambio.css">
 </head>
 <body>
   <div class="app is-home">
@@ -30,7 +31,7 @@
         <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
         <span class="brand-name">Game Room</span>
       </a>
-      <button id="leave-button" class="btn btn-ghost" type="button" hidden>Leave room</button>
+      <button id="leave-button" class="btn btn-leave-danger" type="button" hidden>⚠ Leave room</button>
     </header>
 
     <main id="main" class="main">
@@ -171,13 +172,18 @@
               <span class="game-tile-meta">2–16 players</span>
               <span id="vote-draw-badge" class="game-vote-badge" hidden>▲ 0</span>
             </button>
+            <button id="start-cambio-btn" class="game-tile" type="button" aria-label="Start Cambio">
+              <img class="game-tile-logo" src="./games/cambio/assets/cambio-logo.jpg" alt="Cambio logo">
+              <span class="game-tile-title">Cambio</span>
+              <span class="game-tile-meta">2–16 players</span>
+              <span id="vote-cambio-badge" class="game-vote-badge" hidden>▲ 0</span>
+            </button>
           </div>
         </div>
 
         <div id="game-stage-bar" class="game-stage-bar" hidden>
           <span id="active-game-badge" class="pill" data-state="online">Playing Bluff</span>
           <div class="game-stage-actions">
-            <button id="chat-toggle-btn" class="btn btn-ghost" type="button" aria-expanded="false">Chat</button>
             <button id="back-to-lobby-btn" class="btn btn-force-end" type="button" hidden>Force End Game</button>
           </div>
         </div>
