@@ -52,9 +52,9 @@ export function drawCrewmate(ctx, x, y, opts = {}) {
   const bob = isGhost
     ? Math.sin(animT * 3.5 + x * 0.01) * 4.5
     : moving
-      ? Math.abs(Math.sin(animT * 11)) * 3.5
+      ? Math.abs(Math.sin(animT * 11)) * 3.2
       : 0;
-  const legSwing = !isGhost && moving ? Math.sin(animT * 11) * 5.5 : 0;
+  const legSwing = !isGhost && moving ? Math.sin(animT * 11) * 4.2 : 0;
 
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -73,76 +73,131 @@ export function drawCrewmate(ctx, x, y, opts = {}) {
   if (!isGhost) {
     ctx.fillStyle = "rgba(0,0,0,0.34)";
     ctx.beginPath();
-    ctx.ellipse(0, 18 * scale, 15 * scale, 5.5 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 20 * scale, 16 * scale, 5.2 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
   ctx.translate(0, -bob * scale);
   ctx.scale(scale * facing, scale);
 
-  const outline = "#12151c";
-  ctx.lineWidth = 2.6;
+  const outline = "#05070b";
+  ctx.lineWidth = 3.2;
   ctx.strokeStyle = outline;
   ctx.lineJoin = "round";
+  ctx.lineCap = "round";
 
-  // Backpack
+  // Helper: authentic curved bean body + integrated stubby legs
+  const traceBeanPath = () => {
+    ctx.beginPath();
+    if (isGhost) {
+      ctx.moveTo(-12.5, 11);
+      ctx.bezierCurveTo(-13.5, -2, -12, -20.5, -1, -21.5);
+      ctx.bezierCurveTo(9, -22, 13.5, -13, 13.5, -1);
+      ctx.lineTo(13.5, 11);
+      ctx.quadraticCurveTo(7, 6.5, 1, 12.5);
+      ctx.quadraticCurveTo(-5.5, 6.5, -12.5, 11);
+      ctx.closePath();
+    } else {
+      const bl = legSwing * 0.65;
+      const fl = -legSwing * 0.65;
+      // Top dome crown flowing down front face
+      ctx.moveTo(-1.5, -21.5);
+      ctx.bezierCurveTo(8.5, -22, 13.5, -15, 13.8, -5);
+      // Front leg (slightly wider, straighter)
+      ctx.lineTo(13.5 + fl, 17.5);
+      ctx.quadraticCurveTo(9 + fl, 19.6, 3.8 + fl, 18.8);
+      ctx.lineTo(2.6 + fl, 9.2);
+      // Inner crotch arch
+      ctx.quadraticCurveTo(-1.2, 6.2, -3.5 + bl, 9.4);
+      // Back leg
+      ctx.lineTo(-4.4 + bl, 18.8);
+      ctx.quadraticCurveTo(-9.5 + bl, 19.8, -13.2 + bl, 17.6);
+      // Smooth curved back & dome rise
+      ctx.bezierCurveTo(-14.6, 5, -14.2, -7.5, -10.5, -15.5);
+      ctx.bezierCurveTo(-8.2, -20, -5, -21.3, -1.5, -21.5);
+      ctx.closePath();
+    }
+  };
+
+  // Chunky tall backpack on the back side
+  const tracePack = () => {
+    ctx.beginPath();
+    ctx.moveTo(-12.5, -7);
+    ctx.quadraticCurveTo(-17.8, -7.5, -19.2, -4.5);
+    ctx.bezierCurveTo(-20.4, -0.5, -20.5, 6.5, -18.8, 10.5);
+    ctx.quadraticCurveTo(-17.5, 12.2, -12.5, 11.5);
+    ctx.closePath();
+  };
   ctx.fillStyle = color.shadow;
-  roundRectPath(ctx, -20, -8, 10, 20, 4);
+  tracePack();
   ctx.fill();
+  ctx.save();
+  tracePack();
+  ctx.clip();
+  // Bright top highlight band on backpack
+  ctx.fillStyle = color.main;
+  ctx.fillRect(-22, -9, 12, 8.2);
+  ctx.restore();
+  tracePack();
   ctx.stroke();
 
-  if (!isGhost) {
-    ctx.fillStyle = color.shadow;
-    roundRectPath(ctx, -10 + legSwing * 0.6, 8, 8.5, 11, 3.5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = color.main;
-    roundRectPath(ctx, 1.5 - legSwing * 0.6, 8, 8.5, 11, 3.5);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Body
+  // Body fill + bold crescent shadow + outfit clipped inside
   ctx.fillStyle = color.shadow;
-  if (isGhost) {
+  traceBeanPath();
+  ctx.fill();
+
+  ctx.save();
+  traceBeanPath();
+  ctx.clip();
+  ctx.fillStyle = color.main;
+  ctx.beginPath();
+  // Large smooth main highlight covering crown, chest, and right side (leaves classic crescent shadow along back & bottom)
+  ctx.ellipse(2.5, -6.5, 14.5, 17.2, -0.14, 0, Math.PI * 2);
+  ctx.fill();
+  if (!isGhost) {
+    // Inner dark thigh crease shadow right under the crotch arch
+    ctx.fillStyle = outline;
     ctx.beginPath();
-    ctx.moveTo(-13, 12);
-    ctx.lineTo(-13, -6);
-    ctx.arc(0, -6, 13, Math.PI, 0);
-    ctx.lineTo(13, 12);
-    ctx.quadraticCurveTo(6, 7, 0, 13);
-    ctx.quadraticCurveTo(-6, 7, -13, 12);
+    ctx.moveTo(0.8 - legSwing * 0.65, 8.2);
+    ctx.quadraticCurveTo(5.2 - legSwing * 0.65, 9.8, 7.6 - legSwing * 0.65, 7.6);
+    ctx.quadraticCurveTo(4.2 - legSwing * 0.65, 12.2, 0.8 - legSwing * 0.65, 11.2);
     ctx.closePath();
     ctx.fill();
-    ctx.stroke();
-  } else {
-    roundRectPath(ctx, -13, -18, 26, 30, 12.5);
-    ctx.fill();
-    ctx.save();
-    roundRectPath(ctx, -13, -18, 26, 30, 12.5);
-    ctx.clip();
-    ctx.fillStyle = color.main;
-    ctx.beginPath();
-    ctx.ellipse(2.5, -5, 15, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    drawOutfit(ctx, outfit);
-    ctx.restore();
-    roundRectPath(ctx, -13, -18, 26, 30, 12.5);
-    ctx.stroke();
   }
+  drawOutfit(ctx, outfit);
+  ctx.restore();
 
-  // Visor
-  ctx.fillStyle = "#5c8ea6";
-  roundRectPath(ctx, -2, -11.5, 17, 11.5, 5.5);
+  traceBeanPath();
+  ctx.stroke();
+
+  // Iconic large curved glass visor extending slightly past front edge
+  const traceVisor = () => {
+    ctx.beginPath();
+    ctx.moveTo(1.5, -13.2);
+    ctx.bezierCurveTo(10.5, -13.8, 16.5, -11.8, 17.2, -5.8);
+    ctx.bezierCurveTo(17.7, -0.5, 13.5, 1.5, 5.2, 1.4);
+    ctx.bezierCurveTo(-1.2, 1.3, -3.6, -1.6, -3.4, -6.2);
+    ctx.bezierCurveTo(-3.2, -10.8, -1.6, -13.0, 1.5, -13.2);
+    ctx.closePath();
+  };
+  ctx.fillStyle = "#4d6775";
+  traceVisor();
   ctx.fill();
-  ctx.fillStyle = "#9ad7f5";
-  roundRectPath(ctx, 0.5, -10, 13, 6.8, 3.5);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.save();
+  traceVisor();
+  ctx.clip();
+  // Bright sky-blue upper-right glass fill
+  ctx.fillStyle = "#9ecde2";
   ctx.beginPath();
-  ctx.ellipse(7.5, -7.8, 4.2, 1.7, -0.2, 0, Math.PI * 2);
+  ctx.ellipse(7.5, -7.8, 12.2, 7.4, -0.05, 0, Math.PI * 2);
   ctx.fill();
-  roundRectPath(ctx, -2, -11.5, 17, 11.5, 5.5);
+  // Bold white glossy specular oval highlight
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.beginPath();
+  ctx.ellipse(9.4, -9.2, 4.9, 2.3, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  traceVisor();
   ctx.stroke();
 
   drawHat(ctx, hat, color);
@@ -153,7 +208,7 @@ export function drawCrewmate(ctx, x, y, opts = {}) {
     ctx.font = `700 ${Math.round(12 * Math.max(0.9, scale * 0.9))}px system-ui, -apple-system, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    const ty = y - 28 * scale - bob * scale - (hat !== "none" ? 9 * scale : 0);
+    const ty = y - 31 * scale - bob * scale - (hat !== "none" ? 9 * scale : 0);
     ctx.lineWidth = 3.5;
     ctx.strokeStyle = "rgba(10, 14, 22, 0.88)";
     ctx.strokeText(opts.name, x, ty);
@@ -544,6 +599,23 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
 
     // Rich room interiors & props fallback
     drawSkeldProps(ctx, map, animT);
+
+  // Crisp "EMERGENCY" text on the center Cafeteria emergency table
+  if (map.id === "skeld") {
+    const emSt = (map.stations || []).find((s) => s.type === "emergency");
+    if (emSt) {
+      ctx.save();
+      ctx.font = "900 13px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = "rgba(10, 14, 22, 0.92)";
+      ctx.strokeText("EMERGENCY", emSt.x, emSt.y + 42);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText("EMERGENCY", emSt.x, emSt.y + 42);
+      ctx.restore();
+    }
+  }
   }
 
   // Closed Sabotage Doors
@@ -807,11 +879,10 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
 
   ctx.restore();
 
-  // 2D Raycasting Vision Mask — soft, gently darkened & smoothly feathered (no harsh black circle!)
+  // 2D Raycasting Vision Mask — tight classic vision cone with full-screen darkness outside
   if (!isLobby && state.phase === "playing" && you && you.alive && opts.activeSegments) {
     const lightsOut = state.sabotage && state.sabotage.type === "lights" && !you.isImpostorTeam;
-    const baseR = state.visionRadius || 260;
-    const r = Math.min(baseR * 1.15, Math.hypot(cw, ch));
+    const r = Math.max(80, state.visionRadius || 130);
     const poly = computeVisibilityPolygon(camera.x, camera.y, r, opts.activeSegments);
     const lc = getLightCanvas(cw, ch);
     const cx = cw / 2 + (you.x - camera.x);
@@ -821,7 +892,7 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
       const lctx = lc.getContext("2d");
       lctx.clearRect(0, 0, cw, ch);
       lctx.globalCompositeOperation = "source-over";
-      lctx.fillStyle = lightsOut ? "rgba(4, 7, 14, 0.82)" : "rgba(8, 12, 22, 0.50)";
+      lctx.fillStyle = lightsOut ? "rgba(2, 4, 10, 0.96)" : "rgba(4, 7, 14, 0.90)";
       lctx.fillRect(0, 0, cw, ch);
 
       if (poly.length > 2) {
@@ -837,8 +908,8 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
         lctx.globalCompositeOperation = "destination-out";
         const grad = lctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
         grad.addColorStop(0, "rgba(0, 0, 0, 1)");
-        grad.addColorStop(0.55, "rgba(0, 0, 0, 0.96)");
-        grad.addColorStop(0.78, "rgba(0, 0, 0, 0.52)");
+        grad.addColorStop(0.58, "rgba(0, 0, 0, 0.98)");
+        grad.addColorStop(0.84, "rgba(0, 0, 0, 0.55)");
         grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         lctx.fillStyle = grad;
         lctx.fillRect(0, 0, cw, ch);

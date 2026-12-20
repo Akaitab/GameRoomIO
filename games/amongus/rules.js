@@ -246,9 +246,9 @@ export function getVisionRadiusPx(viewer, settings, sabotage) {
   const isImp = IMPOSTOR_ROLES.includes(viewer.role);
   const base = isImp ? settings.impostorVision : settings.crewmateVision;
   if (!isImp && sabotage && sabotage.type === "lights") {
-    return 98; // tiny circle during Lights sabotage
+    return 80; // tiny circle during Lights sabotage
   }
-  return Math.max(95, Math.min(900, 190 * base));
+  return Math.max(85, Math.min(600, 130 * base));
 }
 
 // ---------------------------------------------------------------------------
