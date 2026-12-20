@@ -279,12 +279,13 @@ const bakedWalls = buildWallRectsFromWalkable(
   [...SKELD_ROOM_DEFS, ...SKELD_CORRIDORS],
   TILE,
 );
-bakedWalls.push(TABLE_RECT);
-
+// Build vision segments BEFORE adding the low Cafeteria meeting table
+// so the table blocks walking collision without blocking line-of-sight!
 const wallSegments = [];
 for (const w of bakedWalls) {
   wallSegments.push(...rectToSegments(w));
 }
+bakedWalls.push(TABLE_RECT);
 
 export const SKELD_MAP = Object.freeze({
   id: "skeld",

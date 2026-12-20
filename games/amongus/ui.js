@@ -596,6 +596,7 @@ export const amongUsUI = {
         near,
         (taskId) => { this._send("task_complete", { taskId }); this._closeModal(); },
         () => this._closeModal(),
+        { color: you.color, hat: you.hat, outfit: you.outfit, name: you.name },
       );
       return;
     }

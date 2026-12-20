@@ -314,6 +314,142 @@ function computeVisibilityPolygon(ox, oy, radius, segments) {
   return pts;
 }
 
+
+function drawSkeldProps(ctx, map, animT) {
+  if (map.id !== "skeld") return;
+  const glow = 0.55 + 0.45 * Math.sin(animT * 3.2);
+
+  // Cafeteria round emergency table with glass dome button
+  if (map.tableRect) {
+    const t = map.tableRect;
+    const cx = t.x + t.w / 2;
+    const cy = t.y + t.h / 2;
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.beginPath(); ctx.ellipse(cx, cy + 10, 56, 42, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#64748b";
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 52, 38, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#94a3b8";
+    ctx.beginPath(); ctx.ellipse(cx, cy - 3, 44, 30, 0, 0, Math.PI * 2); ctx.fill();
+    // Red emergency button under glass box
+    ctx.fillStyle = "#cbd5e1";
+    roundRectPath(ctx, cx - 14, cy - 12, 28, 20, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath(); ctx.arc(cx, cy - 2, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(224,242,254,0.85)";
+    ctx.fillStyle = "rgba(186,230,253,0.22)";
+    roundRectPath(ctx, cx - 13, cy - 15, 26, 20, 5); ctx.fill(); ctx.stroke();
+  }
+
+  // Cafeteria side tables
+  for (const [tx, ty] of [[1205, 210], [1205, 345], [1485, 210], [1485, 345]]) {
+    ctx.fillStyle = "#475569"; ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 2;
+    roundRectPath(ctx, tx - 30, ty - 18, 60, 36, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#94a3b8";
+    roundRectPath(ctx, tx - 24, ty - 13, 48, 26, 5); ctx.fill();
+  }
+
+  // Reactor glowing cyan core
+  ctx.save();
+  const rCoreGrad = ctx.createRadialGradient(165, 680, 6, 165, 680, 54);
+  rCoreGrad.addColorStop(0, `rgba(56, 189, 248, ${0.75 + glow * 0.25})`);
+  rCoreGrad.addColorStop(0.55, "rgba(14, 165, 233, 0.3)");
+  rCoreGrad.addColorStop(1, "rgba(14, 165, 233, 0)");
+  ctx.fillStyle = rCoreGrad;
+  ctx.beginPath(); ctx.arc(165, 680, 54, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(165, 680, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#7dd3fc";
+  ctx.beginPath(); ctx.arc(165, 680, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Upper & Lower Engine thrusters
+  for (const [ex, ey] of [[420, 240], [420, 1100]]) {
+    ctx.fillStyle = "#334155"; ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 3;
+    roundRectPath(ctx, ex - 44, ey - 32, 88, 64, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = `rgba(251, 146, 60, ${0.6 + glow * 0.3})`;
+    ctx.beginPath(); ctx.arc(ex - 16, ey, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath(); ctx.arc(ex - 16, ey, 7, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // MedBay scanner pad + medical beds
+  ctx.strokeStyle = `rgba(74, 222, 128, ${0.45 + glow * 0.4})`;
+  ctx.fillStyle = "rgba(34, 197, 94, 0.16)";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(895, 365, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  for (const by of [255, 305, 355]) {
+    ctx.fillStyle = "#cbd5e1"; ctx.strokeStyle = "#475569"; ctx.lineWidth = 2;
+    roundRectPath(ctx, 775, by, 42, 20, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#e2e8f0";
+    roundRectPath(ctx, 779, by + 3, 12, 14, 3); ctx.fill();
+  }
+
+  // Weapons turret chair
+  ctx.fillStyle = "#1e293b"; ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(1850, 245, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "rgba(56,189,248,0.5)";
+  ctx.beginPath(); ctx.moveTo(1850, 223); ctx.lineTo(1850, 267); ctx.moveTo(1828, 245); ctx.lineTo(1872, 245); ctx.stroke();
+
+  // Admin glowing map table
+  ctx.fillStyle = "#1e293b"; ctx.strokeStyle = "#22c55e"; ctx.lineWidth = 2.5;
+  roundRectPath(ctx, 1480, 705, 80, 48, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = `rgba(34, 197, 94, ${0.25 + glow * 0.2})`;
+  ctx.fillRect(1488, 713, 64, 32);
+
+  // Storage cargo crates
+  for (const [cx, cy, cw, ch, col] of [
+    [1140, 1000, 44, 44, "#92400e"],
+    [1310, 960, 50, 38, "#78350f"],
+    [1160, 1140, 48, 42, "#a16207"],
+    [1300, 1110, 42, 42, "#713f12"],
+  ]) {
+    ctx.fillStyle = col; ctx.strokeStyle = "#1c1917"; ctx.lineWidth = 2;
+    roundRectPath(ctx, cx, cy, cw, ch, 5); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.beginPath(); ctx.moveTo(cx + 6, cy + 6); ctx.lineTo(cx + cw - 6, cy + ch - 6); ctx.stroke();
+  }
+
+  // O2 indoor green trees
+  for (const [tx, ty] of [[1655, 535], [1765, 485]]) {
+    ctx.fillStyle = "#78350f";
+    ctx.beginPath(); ctx.arc(tx, ty, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#16a34a";
+    ctx.beginPath(); ctx.arc(tx - 6, ty - 4, 12, 0, Math.PI * 2); ctx.arc(tx + 7, ty - 2, 11, 0, Math.PI * 2); ctx.arc(tx, ty + 6, 11, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Electrical breaker banks
+  ctx.fillStyle = "#1f2937"; ctx.strokeStyle = "#facc15"; ctx.lineWidth = 2;
+  roundRectPath(ctx, 750, 705, 190, 26, 4); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "#22c55e" : "#facc15";
+    ctx.beginPath(); ctx.arc(770 + i * 28, 718, 3.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Security CRT monitor bank
+  ctx.fillStyle = "#0f172a"; ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2;
+  roundRectPath(ctx, 485, 625, 80, 26, 4); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = `rgba(56, 189, 248, ${0.4 + 0.3 * Math.sin(animT * 5 + i)})`;
+    ctx.fillRect(492 + i * 18, 631, 13, 14);
+  }
+
+  // Shields honeycomb glow
+  ctx.strokeStyle = `rgba(250, 204, 21, ${0.4 + glow * 0.4})`;
+  ctx.lineWidth = 2.5;
+  for (const [hx, hy] of [[1905, 1085], [1935, 1065], [1965, 1085], [1935, 1105]]) {
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const px = hx + Math.cos(a) * 12;
+      const py = hy + Math.sin(a) * 12;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.stroke();
+  }
+}
+
 export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT, opts = {}) {
   const cw = canvas.width;
   const ch = canvas.height;
@@ -369,6 +505,9 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
     ctx.lineWidth = 1.5;
     ctx.strokeRect(w.x, w.y, w.w, w.h);
   }
+
+  // Rich room interiors & props
+  drawSkeldProps(ctx, map, animT);
 
   // Closed Sabotage Doors
   for (const d of map.doors || []) {
