@@ -21,6 +21,20 @@ function isRedCard(card) {
   return Boolean(card && (card.suit === "H" || card.suit === "D" || card.suit === "R"));
 }
 
+// Standard playing card pip coordinates on a 3x5 grid (col 1..3, row 1..5).
+const PIP_LAYOUTS = {
+  A: [[2, 3]],
+  2: [[2, 1], [2, 5]],
+  3: [[2, 1], [2, 3], [2, 5]],
+  4: [[1, 1], [3, 1], [1, 5], [3, 5]],
+  5: [[1, 1], [3, 1], [2, 3], [1, 5], [3, 5]],
+  6: [[1, 1], [3, 1], [1, 3], [3, 3], [1, 5], [3, 5]],
+  7: [[1, 1], [3, 1], [2, 2], [1, 3], [3, 3], [1, 5], [3, 5]],
+  8: [[1, 1], [3, 1], [2, 2], [1, 3], [3, 3], [2, 4], [1, 5], [3, 5]],
+  9: [[1, 1], [3, 1], [1, 2], [3, 2], [2, 3], [1, 4], [3, 4], [1, 5], [3, 5]],
+  10: [[1, 1], [3, 1], [2, 2], [1, 2], [3, 2], [1, 4], [3, 4], [2, 4], [1, 5], [3, 5]],
+};
+
 // Deterministic pseudo-random jitter from card ID so every player sees the same scatter.
 function scatterForId(id) {
   const str = String(id || "c0");
@@ -64,10 +78,23 @@ function renderCard(card, opts = {}) {
       img.draggable = false;
       const val = el("span", "cb-card-val cb-card-val--face", `${cardValue(card)}`);
       btn.append(corner, img, val);
+    } else if (card.rank === "JK") {
+      btn.append(el("span", "cb-card-main", "★"));
+      btn.append(el("span", "cb-card-val", "Joker -1"));
     } else {
-      const sym = card.rank === "JK" ? "★" : `${card.rank}${SUIT_SYMBOLS[card.suit] || ""}`;
-      btn.append(el("span", "cb-card-main", sym));
-      btn.append(el("span", "cb-card-val", card.rank === "JK" ? "Joker -1" : `${cardValue(card)} pts`));
+      const suitChar = SUIT_SYMBOLS[card.suit] || "";
+      btn.classList.add("cb-card--pip");
+      btn.append(el("span", "cb-card-corner", `${card.rank}`));
+      const pips = el("div", `cb-pip-grid${card.rank === "A" ? " is-ace" : ""}`);
+      const coords = PIP_LAYOUTS[card.rank] || [[2, 3]];
+      for (const [col, row] of coords) {
+        const pip = el("span", "cb-pip", suitChar);
+        pip.style.gridColumn = String(col);
+        pip.style.gridRow = String(row);
+        if (row >= 4) pip.classList.add("is-flipped");
+        pips.append(pip);
+      }
+      btn.append(pips);
     }
   }
   if (opts.selected) btn.classList.add("cb-card--selected");
@@ -262,8 +289,8 @@ function createCambioUI() {
 
       const angleDeg = 90 + (idx * 360) / Math.max(1, total);
       const rad = (angleDeg * Math.PI) / 180;
-      const rx = 43;
-      const ry = 40;
+      const rx = 42;
+      const ry = 35;
       seat.style.left = `${(50 + Math.cos(rad) * rx).toFixed(2)}%`;
       seat.style.top = `${(50 + Math.sin(rad) * ry).toFixed(2)}%`;
 

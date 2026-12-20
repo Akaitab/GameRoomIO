@@ -321,6 +321,16 @@ export function createRoomHost(options = {}) {
           if (p.role !== "mafia") awards.push({ playerId: p.id, gain: 1 });
         }
       }
+    } else if (room.game.id === "amongus" && Array.isArray(state.players)) {
+      if (state.winner === "impostors") {
+        for (const p of state.players) {
+          if (p.role === "impostor") awards.push({ playerId: p.id, gain: 3 });
+        }
+      } else if (state.winner === "crewmates") {
+        for (const p of state.players) {
+          if (p.role !== "impostor") awards.push({ playerId: p.id, gain: 1 });
+        }
+      }
     } else if ((room.game.id === "draw" || room.game.id === "cambio") && Array.isArray(state.rankings)) {
       const ptsByRank = { 1: 3, 2: 2, 3: 1 };
       for (const entry of state.rankings) {

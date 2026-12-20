@@ -62,6 +62,8 @@ export function createUI(handlers) {
     voteDrawBadge: byId("vote-draw-badge"),
     startCambioBtn: byId("start-cambio-btn"),
     voteCambioBadge: byId("vote-cambio-badge"),
+    startAmongusBtn: byId("start-amongus-btn"),
+    voteAmongusBadge: byId("vote-amongus-badge"),
     gameStageBar: byId("game-stage-bar"),
     activeGameBadge: byId("active-game-badge"),
     backToLobbyBtn: byId("back-to-lobby-btn"),
@@ -234,6 +236,7 @@ export function createUI(handlers) {
     const canStartMafia = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const canStartDraw = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const canStartCambio = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
+    const canStartAmongus = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const votes = room.gameVotes && typeof room.gameVotes === "object" ? room.gameVotes : {};
 
     elements.startBluffBtn.hidden = false;
@@ -255,23 +258,29 @@ export function createUI(handlers) {
     elements.startCambioBtn.hidden = false;
     elements.startCambioBtn.disabled = isOwner ? (!canStartCambio || !connected) : !connected;
     elements.startCambioBtn.dataset.mode = isOwner ? "start" : "vote";
+    elements.startAmongusBtn.hidden = false;
+    elements.startAmongusBtn.disabled = isOwner ? (!canStartAmongus || !connected) : !connected;
+    elements.startAmongusBtn.dataset.mode = isOwner ? "start" : "vote";
 
     const bluffVotes = Array.isArray(votes.bluff) ? votes.bluff.length : 0;
     const imposterVotes = Array.isArray(votes.imposter) ? votes.imposter.length : 0;
     const mafiaVotes = Array.isArray(votes.mafia) ? votes.mafia.length : 0;
     const drawVotes = Array.isArray(votes.draw) ? votes.draw.length : 0;
     const cambioVotes = Array.isArray(votes.cambio) ? votes.cambio.length : 0;
+    const amongusVotes = Array.isArray(votes.amongus) ? votes.amongus.length : 0;
     elements.startBluffBtn.style.order = String(-bluffVotes);
     elements.startImposterBtn.style.order = String(-imposterVotes);
     elements.startMafiaBtn.style.order = String(-mafiaVotes);
     elements.startDrawBtn.style.order = String(-drawVotes);
     elements.startCambioBtn.style.order = String(-cambioVotes);
+    elements.startAmongusBtn.style.order = String(-amongusVotes);
 
     syncTileVotes(elements.startBluffBtn, elements.voteBluffBadge, votes.bluff, youId);
     syncTileVotes(elements.startImposterBtn, elements.voteImposterBadge, votes.imposter, youId);
     syncTileVotes(elements.startMafiaBtn, elements.voteMafiaBadge, votes.mafia, youId);
     syncTileVotes(elements.startDrawBtn, elements.voteDrawBadge, votes.draw, youId);
     syncTileVotes(elements.startCambioBtn, elements.voteCambioBadge, votes.cambio, youId);
+    syncTileVotes(elements.startAmongusBtn, elements.voteAmongusBadge, votes.amongus, youId);
 
     elements.lobbyGameHint.textContent = isOwner
       ? "Choose a game to start"
@@ -590,6 +599,13 @@ export function createUI(handlers) {
       handlers.onVoteGame("cambio");
     } else {
       handlers.onStartGame("cambio");
+    }
+  });
+  elements.startAmongusBtn.addEventListener("click", () => {
+    if (elements.startAmongusBtn.dataset.mode === "vote") {
+      handlers.onVoteGame("amongus");
+    } else {
+      handlers.onStartGame("amongus");
     }
   });
 
