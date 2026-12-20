@@ -246,9 +246,9 @@ export function getVisionRadiusPx(viewer, settings, sabotage) {
   const isImp = IMPOSTOR_ROLES.includes(viewer.role);
   const base = isImp ? settings.impostorVision : settings.crewmateVision;
   if (!isImp && sabotage && sabotage.type === "lights") {
-    return 80; // tiny circle during Lights sabotage
+    return 105; // tight circle during Lights sabotage
   }
-  return Math.max(85, Math.min(600, 130 * base));
+  return Math.max(110, Math.min(900, 210 * base));
 }
 
 // ---------------------------------------------------------------------------
@@ -998,11 +998,11 @@ export function reduce(state, event, context = {}) {
         tasks: p.tasks.map((t) => {
           if (t.id !== data.taskId) return t;
           if (Array.isArray(t.chain) && t.chain.length > 0) {
-            return { id: t.chain[0], done: false, startedAt: 0, chain: t.chain.slice(1) };
+            return { id: t.chain[0], done: false, startedAt: 0, chain: t.chain.slice(1), showArrow: true };
           }
           const nextId = TASK_CHAINS[t.id];
-          if (nextId) return { id: nextId, done: false, startedAt: 0 };
-          return { ...t, done: true };
+          if (nextId) return { id: nextId, done: false, startedAt: 0, showArrow: true };
+          return { ...t, done: true, showArrow: false };
         }),
       };
     });

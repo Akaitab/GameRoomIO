@@ -23,6 +23,22 @@ import { renderSabotageFix, renderTaskMiniGame } from "./tasks-ui.js";
 
 const DRESS_STORAGE_KEY = "gameroomio_amongus_dress_v1";
 
+function svgIcon(paths, viewBox = "0 0 64 64", cls = "au-btn-svg") {
+  const ns = "http://www.w3.org/2000/svg";
+  const s = document.createElementNS(ns, "svg");
+  s.setAttribute("viewBox", viewBox);
+  s.setAttribute("class", cls);
+  s.setAttribute("aria-hidden", "true");
+  for (const p of paths) {
+    const node = document.createElementNS(ns, p.tag || "path");
+    for (const [k, v] of Object.entries(p)) {
+      if (k !== "tag") node.setAttribute(k, v);
+    }
+    s.appendChild(node);
+  }
+  return s;
+}
+
 function el(tag, className, text) {
   const n = document.createElement(tag);
   if (className) n.className = className;
@@ -163,8 +179,15 @@ export const amongUsUI = {
     dressBtn.type = "button";
     dressBtn.addEventListener("click", () => this._toggleModal("dress"));
 
-    const mapBtn = el("button", "au-btn au-hidden", "Map");
+    const mapBtn = el("button", "au-btn au-map-icon-btn au-hidden");
     mapBtn.type = "button";
+    mapBtn.title = "Map (M)";
+    mapBtn.appendChild(svgIcon([
+      { d: "M8 14 L24 8 L40 16 L56 10 L56 48 L40 54 L24 46 L8 52 Z", fill: "#e2e8f0", stroke: "#0f172a", "stroke-width": "3.5", "stroke-linejoin": "round" },
+      { d: "M24 8 L24 46", stroke: "#475569", "stroke-width": "3" },
+      { d: "M40 16 L40 54", stroke: "#475569", "stroke-width": "3" },
+      { tag: "circle", cx: "32", cy: "30", r: "4", fill: "#ef4444" },
+    ], "0 0 64 64", "au-map-svg"));
     mapBtn.addEventListener("click", () => this._toggleModal("map"));
 
     const testToggleBtn = TEST_MODE ? el("button", "au-btn au-btn-warn au-hidden", "Test Tools") : null;
@@ -223,8 +246,29 @@ export const amongUsUI = {
     const sabBtn = mkBtn("SABOTAGE", "au-btn-warn au-hidden", () => this._toggleModal("sab_pick"));
     const ventBtn = mkBtn("VENT", "au-hidden", () => this._onVent());
     const killBtn = mkBtn("KILL", "au-btn-danger au-hidden", () => this._onKill());
-    const reportBtn = mkBtn("REPORT", "au-btn-danger au-hidden", () => this._onReport());
-    const useBtn = mkBtn("USE", "au-btn-accent", () => this._tryInteract());
+    const reportBtn = el("button", "au-icon-act au-report-act au-hidden");
+    reportBtn.type = "button";
+    reportBtn.addEventListener("click", () => this._onReport());
+    reportBtn.appendChild(svgIcon([
+      { d: "M12 26 L24 26 L46 12 L46 50 L24 36 L12 36 Z", fill: "#ef4444", stroke: "#090d14", "stroke-width": "4", "stroke-linejoin": "round" },
+      { d: "M18 36 L22 50 L15 51 L12 36 Z", fill: "#b91c1c", stroke: "#090d14", "stroke-width": "3.5", "stroke-linejoin": "round" },
+      { d: "M51 22 L58 18 M52 31 L60 31 M51 40 L58 44", stroke: "#fef08a", "stroke-width": "3.5", "stroke-linecap": "round" },
+    ]));
+    const reportLabel = el("span", "au-icon-act-label", "REPORT");
+    reportBtn.appendChild(reportLabel);
+
+    const useBtn = el("button", "au-icon-act au-use-act");
+    useBtn.type = "button";
+    useBtn.addEventListener("click", () => this._tryInteract());
+    useBtn.appendChild(svgIcon([
+      { tag: "circle", cx: "32", cy: "32", r: "14", fill: "#38bdf8", stroke: "#090d14", "stroke-width": "4" },
+      { tag: "circle", cx: "32", cy: "32", r: "6", fill: "#0f172a" },
+      { d: "M28 8 H36 V16 H28 Z M28 48 H36 V56 H28 Z M8 28 H16 V36 H8 Z M48 28 H56 V36 H48 Z", fill: "#38bdf8", stroke: "#090d14", "stroke-width": "3.5", "stroke-linejoin": "round" },
+      { d: "M15 15 L21 21 M43 43 L49 49 M49 15 L43 21 M21 43 L15 49", stroke: "#38bdf8", "stroke-width": "8", "stroke-linecap": "round" },
+      { d: "M15 15 L21 21 M43 43 L49 49 M49 15 L43 21 M21 43 L15 49", stroke: "#090d14", "stroke-width": "2.2", "stroke-linecap": "round" },
+    ]));
+    const useLabel = el("span", "au-icon-act-label", "USE");
+    useBtn.appendChild(useLabel);
     useBtn.disabled = true;
 
     actionBtns.append(appearBtn, abilityBtn, sabBtn, ventBtn, killBtn, reportBtn, useBtn);
@@ -553,6 +597,7 @@ export const amongUsUI = {
       highlightId: near ? near.id : null,
       activeSegments,
       now: Date.now(),
+      zoom: state.phase === "playing" && map.id === "skeld" ? 1.55 : 1,
     });
   },
 
@@ -608,7 +653,8 @@ export const amongUsUI = {
     const isImp = IMPOSTOR_ROLES.includes(myRole);
 
     this._refs.useBtn.disabled = !near;
-    this._refs.useBtn.textContent = near ? (near.label || near.title || "USE").toUpperCase() : "USE";
+    const _ul = this._refs.useBtn.querySelector(".au-icon-act-label");
+    if (_ul) _ul.textContent = near ? (near.label || near.title || "USE").toUpperCase() : "USE";
 
     this._refs.killBtn.classList.toggle("au-hidden", !(isPlaying && isImp && you && you.alive));
     this._refs.sabBtn.classList.toggle("au-hidden", !(isPlaying && isImp));

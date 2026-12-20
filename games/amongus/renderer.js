@@ -879,37 +879,39 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
 
   ctx.restore();
 
-  // 2D Raycasting Vision Mask — tight classic vision cone with full-screen darkness outside
+  // 2D Raycasting Vision Mask — soft room lighting (camera zoom controls viewing distance)
   if (!isLobby && state.phase === "playing" && you && you.alive && opts.activeSegments) {
     const lightsOut = state.sabotage && state.sabotage.type === "lights" && !you.isImpostorTeam;
-    const r = Math.max(80, state.visionRadius || 130);
+    const baseR = state.visionRadius || 210;
+    const r = Math.min(baseR * 1.15, Math.hypot(cw, ch));
     const poly = computeVisibilityPolygon(camera.x, camera.y, r, opts.activeSegments);
     const lc = getLightCanvas(cw, ch);
-    const cx = cw / 2 + (you.x - camera.x);
-    const cy = ch / 2 + (you.y - camera.y);
+    const cx = cw / 2 + (you.x - camera.x) * zoom;
+    const cy = ch / 2 + (you.y - camera.y) * zoom;
 
     if (lc) {
       const lctx = lc.getContext("2d");
       lctx.clearRect(0, 0, cw, ch);
       lctx.globalCompositeOperation = "source-over";
-      lctx.fillStyle = lightsOut ? "rgba(2, 4, 10, 0.96)" : "rgba(4, 7, 14, 0.90)";
+      lctx.fillStyle = lightsOut ? "rgba(4, 7, 14, 0.84)" : "rgba(8, 12, 22, 0.48)";
       lctx.fillRect(0, 0, cw, ch);
 
       if (poly.length > 2) {
         lctx.save();
         lctx.beginPath();
-        lctx.moveTo(cw / 2 + (poly[0].x - camera.x), ch / 2 + (poly[0].y - camera.y));
+        lctx.moveTo(cw / 2 + (poly[0].x - camera.x) * zoom, ch / 2 + (poly[0].y - camera.y) * zoom);
         for (let i = 1; i < poly.length; i++) {
-          lctx.lineTo(cw / 2 + (poly[i].x - camera.x), ch / 2 + (poly[i].y - camera.y));
+          lctx.lineTo(cw / 2 + (poly[i].x - camera.x) * zoom, ch / 2 + (poly[i].y - camera.y) * zoom);
         }
         lctx.closePath();
         lctx.clip();
 
         lctx.globalCompositeOperation = "destination-out";
-        const grad = lctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+        const sr = r * zoom;
+        const grad = lctx.createRadialGradient(cx, cy, sr * 0.08, cx, cy, sr);
         grad.addColorStop(0, "rgba(0, 0, 0, 1)");
-        grad.addColorStop(0.58, "rgba(0, 0, 0, 0.98)");
-        grad.addColorStop(0.84, "rgba(0, 0, 0, 0.55)");
+        grad.addColorStop(0.55, "rgba(0, 0, 0, 0.96)");
+        grad.addColorStop(0.78, "rgba(0, 0, 0, 0.52)");
         grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         lctx.fillStyle = grad;
         lctx.fillRect(0, 0, cw, ch);
@@ -938,6 +940,46 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
       ctx.fill();
       ctx.restore();
     };
+    // Yellow-green notched chevron arrows for active multi-step task next stages
+    const commsOut = state.sabotage && state.sabotage.type === "comms";
+    const isImpRole = you.role && ["impostor", "shapeshifter", "phantom", "viper"].includes(you.role);
+    if (!commsOut && !isImpRole) {
+      const pulse = 1 + Math.sin(animT * 5.2) * 0.08;
+      for (const t of state.tasks || []) {
+        if (t.done || !t.showArrow) continue;
+        const def = (map.tasks || []).find((d) => d.id === t.id);
+        if (!def) continue;
+        const tx = def.x;
+        const ty = def.y;
+        const dist = Math.hypot(tx - you.x, ty - you.y);
+        if (dist < 100) continue; // Already at the target station
+        const ang = Math.atan2(ty - you.y, tx - you.x);
+        const orbitR = Math.min(Math.min(cw, ch) * 0.36, 175);
+        const ax = cw / 2 + Math.cos(ang) * orbitR;
+        const ay = ch / 2 + Math.sin(ang) * orbitR;
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(ang);
+        ctx.scale(pulse, pulse);
+        ctx.beginPath();
+        ctx.moveTo(22, 0);
+        ctx.lineTo(-14, -15);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-14, 15);
+        ctx.closePath();
+        const ag = ctx.createLinearGradient(-14, 0, 22, 0);
+        ag.addColorStop(0, "#65a30d");
+        ag.addColorStop(0.55, "#bef264");
+        ag.addColorStop(1, "#eaff7b");
+        ctx.fillStyle = ag;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#1a2e05";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     // Tracker ping is now displayed as a live pin on the blueprint map screen
     for (const a of state.alerts || []) {
       if (a.type === "noisemaker") drawArrow(a.x, a.y, "#ef4444");
