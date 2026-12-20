@@ -835,6 +835,88 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
       ctx.beginPath();
       ctx.arc(ve.x, ve.y, 110, 0, Math.PI * 2);
       ctx.fill();
+    } else if (ve.type === "kill_anim") {
+      // Short punchy kill impact: red flash ring + crisp diagonal slash lines + droplets
+      const rem = Math.max(0, Math.min(1, (ve.until - (now || Date.now())) / 550));
+      const p = 1 - rem; // 0 -> 1 over 550ms
+      // Red impact flash halo
+      const grad = ctx.createRadialGradient(ve.x, ve.y, 2, ve.x, ve.y, 24 + p * 54);
+      grad.addColorStop(0, `rgba(239, 68, 68, ${0.85 * rem})`);
+      grad.addColorStop(0.55, `rgba(220, 38, 38, ${0.4 * rem})`);
+      grad.addColorStop(1, "rgba(220, 38, 38, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ve.x, ve.y, 24 + p * 54, 0, Math.PI * 2);
+      ctx.fill();
+      // Expanding shockwave ring
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.85 * rem})`;
+      ctx.lineWidth = 4 * rem + 1;
+      ctx.beginPath();
+      ctx.arc(ve.x, ve.y, 12 + p * 44, 0, Math.PI * 2);
+      ctx.stroke();
+      // Crisp comic X slash
+      const sLen = 22 + p * 26;
+      ctx.strokeStyle = `rgba(255, 240, 240, ${rem})`;
+      ctx.lineWidth = 5 * rem + 1;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(ve.x - sLen, ve.y - sLen * 0.7);
+      ctx.lineTo(ve.x + sLen, ve.y + sLen * 0.7);
+      ctx.moveTo(ve.x + sLen * 0.8, ve.y - sLen * 0.8);
+      ctx.lineTo(ve.x - sLen * 0.8, ve.y + sLen * 0.8);
+      ctx.stroke();
+      // Scattered comic droplets
+      const c = getColorById(ve.color || "red");
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + 0.35;
+        const d = 14 + p * 38;
+        ctx.fillStyle = i % 2 === 0 ? "#ef4444" : c.main;
+        ctx.globalAlpha = rem;
+        ctx.beginPath();
+        ctx.arc(ve.x + Math.cos(ang) * d, ve.y + Math.sin(ang) * d, 4.5 * rem + 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (ve.type === "vent_jump") {
+      // Quick vent grate flip + crewmate hopping into or out of the vent
+      const rem = Math.max(0, Math.min(1, (ve.until - (now || Date.now())) / 450));
+      const p = 1 - rem; // 0 -> 1 over 450ms
+      const isIn = ve.dir !== "out";
+      const hopArc = Math.sin(p * Math.PI); // 0 -> 1 -> 0
+      const flap = Math.sin(p * Math.PI);
+      // Dark open vent shaft hole
+      ctx.fillStyle = `rgba(9, 13, 20, ${0.85 * flap})`;
+      roundRectPath(ctx, ve.x - 16, ve.y - 9, 32, 18, 4);
+      ctx.fill();
+      // Expanding puff ring
+      ctx.strokeStyle = `rgba(226, 232, 240, ${0.65 * rem})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(ve.x, ve.y, 12 + p * 22, 0, Math.PI * 2);
+      ctx.stroke();
+      // Flipped metal vent grate lid
+      ctx.save();
+      ctx.translate(ve.x - 16, ve.y - 9 - flap * 8);
+      ctx.rotate(-flap * 0.95);
+      ctx.fillStyle = "#64748b";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, 0, 0, 32, 12, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      // Hopping shrinking/growing mini crewmate
+      const sc = isIn ? Math.max(0.15, 0.95 * (1 - p)) : Math.max(0.15, 0.95 * p);
+      const oy = -hopArc * 30;
+      ctx.globalAlpha = isIn ? Math.max(0.15, rem) : Math.min(1, p + 0.25);
+      drawCrewmate(ctx, ve.x, ve.y + oy, {
+        scale: sc,
+        color: ve.color,
+        hat: ve.hat,
+        outfit: ve.outfit,
+        facing: 1,
+        moving: true,
+        animT,
+      });
     } else if (ve.type === "phantom_vanish" || ve.type === "phantom_appear") {
       // Colored Phantom Vanish / Appear puff visible to anyone looking
       const c = getColorById(ve.color || "purple");

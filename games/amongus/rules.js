@@ -838,12 +838,26 @@ export function reduce(state, event, context = {}) {
       return p;
     });
 
+    const killEffects = [
+      ...(state.visualEffects || []),
+      {
+        id: `kill_${target.id}_${now}`,
+        type: "kill_anim",
+        x: target.x,
+        y: target.y,
+        color: target.color,
+        attackerId: actor.id,
+        targetId: target.id,
+        until: now + 550,
+      },
+    ];
     return {
       state: {
         ...state,
         players: nextPlayers,
         bodies: [...state.bodies, body],
         alerts,
+        visualEffects: killEffects,
         dirty: true,
       },
     };
@@ -1035,18 +1049,49 @@ export function reduce(state, event, context = {}) {
     const nextPlayers = state.players.map((p) =>
       p.id === actor.id ? { ...p, x: vent.x, y: vent.y, ventId: vent.id, ventUntil, moving: false } : p,
     );
-    return { state: { ...state, players: nextPlayers, dirty: true } };
+    const vjIn = [
+      ...(state.visualEffects || []),
+      {
+        id: `vj_in_${actor.id}_${now}`,
+        type: "vent_jump",
+        x: vent.x,
+        y: vent.y,
+        color: actor.color,
+        hat: actor.hat,
+        outfit: actor.outfit,
+        dir: "in",
+        until: now + 450,
+      },
+    ];
+    return { state: { ...state, players: nextPlayers, visualEffects: vjIn, dirty: true } };
   }
 
   if (event.name === "vent_exit") {
     if (!actor.ventId) return { state, silent: true };
     const isEng = actor.role === "engineer";
+    const exitVent = SKELD_MAP.vents.find((v) => v.id === actor.ventId);
     const nextPlayers = state.players.map((p) =>
       p.id === actor.id
         ? { ...p, ventId: null, ventUntil: 0, ventCdUntil: isEng ? now + state.settings.engineerCooldown * 1000 : 0 }
         : p,
     );
-    return { state: { ...state, players: nextPlayers, dirty: true } };
+    const vjOut = exitVent
+      ? [
+          ...(state.visualEffects || []),
+          {
+            id: `vj_out_${actor.id}_${now}`,
+            type: "vent_jump",
+            x: exitVent.x,
+            y: exitVent.y,
+            color: actor.color,
+            hat: actor.hat,
+            outfit: actor.outfit,
+            dir: "out",
+            until: now + 450,
+          },
+        ]
+      : state.visualEffects || [];
+    return { state: { ...state, players: nextPlayers, visualEffects: vjOut, dirty: true } };
   }
 
   if (event.name === "vent_move") {
