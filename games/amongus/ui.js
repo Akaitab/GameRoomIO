@@ -904,6 +904,42 @@ export const amongUsUI = {
     }
   },
 
+
+  _renderEndedModal(state) {
+    const backdrop = this._refs.modalBackdrop;
+    backdrop.classList.remove("au-hidden");
+    backdrop.textContent = "";
+    const card = el("div", "au-modal au-ended-card");
+    const win = state.winResult || { winner: "crew", reason: "Match ended" };
+    const you = (state.players || []).find((p) => p.id === state.youId);
+    const youIsImp = Boolean(you && IMPOSTOR_ROLES.includes(you.role));
+    const youWon = (win.winner === "impostor" && youIsImp) || (win.winner === "crew" && !youIsImp);
+
+    const title = el("h2", `au-ended-title ${youWon ? "is-win" : "is-loss"}`, youWon ? "VICTORY" : "DEFEAT");
+    const sub = el("p", "au-ended-reason", `${win.winner === "impostor" ? "Impostors Win" : "Crewmates Win"} — ${win.reason}`);
+    const list = el("div", "au-ended-roles");
+    for (const p of state.players || []) {
+      const row = el("div", "au-ended-role-row");
+      const dot = el("span", "au-ended-dot");
+      const col = COLORS.find((c) => c.id === p.color) || COLORS[0];
+      dot.style.background = col.main;
+      const name = el("span", "au-ended-name", p.name || p.nickname || "Player");
+      const role = el("span", `au-ended-role ${IMPOSTOR_ROLES.includes(p.role) ? "is-imp" : "is-crew"}`, ROLE_LABELS[p.role] || p.role || "Unknown");
+      row.append(dot, name, role);
+      list.appendChild(row);
+    }
+    card.append(title, sub, list);
+    if (state.youId === state.ownerId) {
+      const btn = el("button", "au-btn au-btn-primary au-ended-btn", "Return to Lobby");
+      btn.type = "button";
+      btn.addEventListener("click", () => this._send("return_lobby", {}));
+      card.appendChild(btn);
+    } else {
+      card.appendChild(el("p", "au-ended-wait", "Waiting for host to return to lobby..."));
+    }
+    backdrop.appendChild(card);
+  },
+
   _buildTestDrawer(drawer) {
     drawer.textContent = "";
     drawer.appendChild(el("div", "au-role-section-title", "TEST_MODE Tools"));
@@ -1331,6 +1367,10 @@ export const amongUsUI = {
     modal.appendChild(h);
 
     const body = el("div", "au-modal-body");
+    if (state.phase === "ended") {
+      this._renderEndedModal(state);
+      return;
+    }
     if (state.phase === "meeting_eject") {
       const ejectKey = `${m.ejectedId || "none"}_${m.ejectText}`;
       const existingCanvas = bd.querySelector(".au-eject-canvas");

@@ -1,3 +1,6 @@
+import { createRoomHost } from "../shared/room.js";
+import { makeCreate, makeJoin, makeGameStart, makeGameEvent } from "../shared/protocol.js";
+import { gameRegistry } from "../games/registry.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -150,4 +153,37 @@ test("rejects late submissions beyond grace period and allows within grace perio
     () => reduce(state, { name: CONVERGENCE_EVENTS.SUBMIT_WORD, from: "p2", data: { word: "star" } }, { now: deadline + 350 }),
     /ended/i,
   );
+});
+
+test("room integration: host starts Convergence, hides words, reveals early, and converges", () => {
+  let t = 1000;
+  const host = createRoomHost({ now: () => t, games: gameRegistry });
+  const c1 = host.handle("c1", makeCreate("Alice"));
+  const code = c1.deliveries[0].message.room.code;
+  host.handle("c2", makeJoin(code, "Bob"));
+
+  const startRes = host.handle("c1", makeGameStart("convergence"));
+  const err = startRes.deliveries.find((d) => d.message.type === "error");
+  assert.equal(err, undefined, `Start should succeed, got error: ${err && err.message.message}`);
+
+  const c1Start = startRes.deliveries.find((d) => d.to === "c1" && d.message.type === "game:state");
+  assert.ok(c1Start);
+  assert.equal(c1Start.message.game.id, "convergence");
+  assert.equal(c1Start.message.game.state.phase, "playing");
+
+  // Both players submit matching plurals
+  t = 2000;
+  const s1 = host.handle("c1", makeGameEvent({ name: "submit", data: { word: "Dog", round: 1 } }));
+  const c2Seen = s1.deliveries.find((d) => d.to === "c2" && d.message.type === "game:state");
+  assert.equal(JSON.stringify(c2Seen.message.game.state).includes("Dog"), false, "c2 must not see Dog before reveal");
+
+  t = 2500;
+  host.handle("c2", makeGameEvent({ name: "submit", data: { word: "dogs", round: 1 } }));
+
+  // Advance past 4s early reveal
+  t = 7000;
+  const tickRes = host.tick(t);
+  const c1End = tickRes.deliveries.find((d) => d.to === "c1" && d.message.type === "game:state");
+  assert.ok(c1End, "tick should broadcast reveal when changed: true");
+  assert.equal(c1End.message.game.state.phase, "converged");
 });

@@ -1730,13 +1730,15 @@ button {
 /* ============================================================================
    Mobile-friendly global defaults (touch, safe areas, no zoom/overscroll)
    ============================================================================ */
-html,
-body {
-  overscroll-behavior: none;
+html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
-  overflow-x: hidden;
-  max-width: 100vw;
+}
+
+body {
+  overflow-x: clip;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .lobby.is-in-game .au-hud-top {
@@ -1810,4 +1812,39 @@ body {
   .in-game-settings-actions .btn {
     min-height: 46px;
   }
+}
+
+
+/* ============================================================================
+   True edge-to-edge full screen for EVERY game root container
+   ============================================================================ */
+.lobby.is-in-game .game-host {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.lobby.is-in-game .game-host > .au-root,
+.lobby.is-in-game .game-host > .bluff-root,
+.lobby.is-in-game .game-host > .cb-root,
+.lobby.is-in-game .game-host > .dr-root,
+.lobby.is-in-game .game-host > .uc-root,
+.lobby.is-in-game .game-host > .mf-root,
+.lobby.is-in-game .game-host > .cv-root {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 100dvh !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* Canvas games stay locked cleanly to 100dvh */
+.lobby.is-in-game .game-host > .au-root,
+.lobby.is-in-game .game-host > .bluff-root,
+.lobby.is-in-game .game-host > .cv-root {
+  height: 100dvh !important;
 }

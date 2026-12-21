@@ -92,13 +92,17 @@ function computeEarlyRevealAt(players, submissions, now) {
   return now + CONVERGENCE_CONFIG.EARLY_REVEAL_MS;
 }
 
-export function createInitialState(players = [], options = {}, context = {}) {
-  const now = Number(context.now) || Date.now();
-  const list = Array.isArray(players) ? players : [];
+export function createInitialState(playersOrCtx = [], options = {}, context = {}) {
+  const isCtx = playersOrCtx && !Array.isArray(playersOrCtx) && typeof playersOrCtx === "object";
+  const ctx = isCtx ? playersOrCtx : (context || {});
+  const list = isCtx
+    ? (Array.isArray(playersOrCtx.players) ? playersOrCtx.players : [])
+    : (Array.isArray(playersOrCtx) ? playersOrCtx : []);
+  const now = Number(ctx.now) || Date.now();
   if (list.length < CONVERGENCE_CONFIG.MIN_PLAYERS || list.length > CONVERGENCE_CONFIG.MAX_PLAYERS) {
     throw new Error(`Convergence requires ${CONVERGENCE_CONFIG.MIN_PLAYERS} to ${CONVERGENCE_CONFIG.MAX_PLAYERS} players.`);
   }
-  const ownerId = context.ownerId || (list.find((p) => p.isOwner) || list[0]).id;
+  const ownerId = ctx.ownerId || (list.find((p) => p.isOwner) || list[0]).id;
   return {
     phase: "playing", // "playing" | "converged"
     ownerId,
@@ -276,12 +280,12 @@ export function reduce(state, event, context = {}) {
 }
 
 export function tick(state, context = {}) {
-  if (state.phase !== "playing") return { state };
+  if (state.phase !== "playing") return { state, changed: false };
   const now = Number(context.now) || Date.now();
   const hitDeadline = now >= state.roundEndsAt;
   const hitEarly = state.earlyRevealAt > 0 && now >= state.earlyRevealAt;
-  if (!hitDeadline && !hitEarly) return { state };
-  return revealRound(state, now);
+  if (!hitDeadline && !hitEarly) return { state, changed: false };
+  return { ...revealRound(state, now), changed: true };
 }
 
 export function onPlayerLeave(state, playerId, context = {}) {
@@ -300,6 +304,7 @@ export function onPlayerLeave(state, playerId, context = {}) {
       players: nextPlayers,
       earlyRevealAt,
     },
+    changed: true,
   };
 }
 

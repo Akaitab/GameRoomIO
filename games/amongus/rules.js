@@ -374,10 +374,56 @@ function computeTaskProgress(players) {
   return { total, done, ratio: total > 0 ? done / total : 0 };
 }
 
-// Empty hook kept ready for later when ENABLE_WIN_CONDITIONS is flipped to true.
-export function checkWinConditions(/* state */) {
-  if (!ENABLE_WIN_CONDITIONS) return null;
+export function checkWinConditions(state) {
+  if (!ENABLE_WIN_CONDITIONS || !state || state.phase === "lobby" || state.phase === "ended") {
+    return null;
+  }
+  const active = (state.players || []).filter((p) => p.connected !== false);
+  const aliveImps = active.filter((p) => p.alive && IMPOSTOR_ROLES.includes(p.role)).length;
+  const aliveCrew = active.filter((p) => p.alive && !IMPOSTOR_ROLES.includes(p.role)).length;
+
+  // Crew wins if all Impostors are eliminated
+  if (aliveImps === 0 && active.some((p) => IMPOSTOR_ROLES.includes(p.role))) {
+    return { winner: "crew", reason: "All Impostors eliminated" };
+  }
+  // Crew wins if all tasks are completed
+  const prog = computeTaskProgress(state.players || []);
+  if (prog.total > 0 && prog.done >= prog.total) {
+    return { winner: "crew", reason: "All tasks completed" };
+  }
+  // Impostors win if living Impostors equal or outnumber living Crewmates
+  if (aliveImps > 0 && aliveImps >= aliveCrew) {
+    return { winner: "impostor", reason: "Impostors outnumbered the Crew" };
+  }
   return null;
+}
+
+function applyWinIfNeeded(state, overrideWin = null) {
+  if (!ENABLE_WIN_CONDITIONS) return state;
+  const win = overrideWin || checkWinConditions(state);
+  if (!win) return state;
+  return {
+    ...state,
+    phase: "ended",
+    winResult: win,
+    sabotage: null,
+    meeting: null,
+    doorTimers: {},
+    bannerText: "",
+    bannerUntil: 0,
+    players: state.players.map((p) => ({
+      ...p,
+      moving: false,
+      vx: 0,
+      vy: 0,
+      ventId: null,
+      ventUntil: 0,
+      watchingCams: false,
+      inAdmin: false,
+      vitalsActive: false,
+    })),
+    dirty: true,
+  };
 }
 
 function makeFreshMatchPlayer(p, idx, role, tasks, settings, now) {
@@ -598,7 +644,7 @@ function resumeFromMeeting(state, now) {
     ...p,
     killCdUntil: IMPOSTOR_ROLES.includes(p.role) ? now + state.settings.killCooldown * 1000 : p.killCdUntil,
   }));
-  return {
+  return applyWinIfNeeded({
     ...state,
     phase: "playing",
     players: nextPlayers,
@@ -606,7 +652,7 @@ function resumeFromMeeting(state, now) {
     emergencyCdUntil: now + state.settings.emergencyCooldown * 1000,
     sabotageCdUntil: now + 10_000,
     dirty: true,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -853,14 +899,14 @@ export function reduce(state, event, context = {}) {
       },
     ];
     return {
-      state: {
+      state: applyWinIfNeeded({
         ...state,
         players: nextPlayers,
         bodies: [...state.bodies, body],
         alerts,
         visualEffects: killEffects,
         dirty: true,
-      },
+      }),
     };
   }
 
@@ -1033,7 +1079,7 @@ export function reduce(state, event, context = {}) {
       const dur = taskDef.id === "prime_shields" ? 6000 : 2500;
       visualEffects.push({ id: `ve_${actor.id}_${taskDef.id}_${now}`, type: taskDef.id, playerId: actor.id, x: taskDef.x, y: taskDef.y, until: now + dur });
     }
-    return { state: { ...state, players: nextPlayers, visualEffects, dirty: true } };
+    return { state: applyWinIfNeeded({ ...state, players: nextPlayers, visualEffects, dirty: true }) };
   }
 
   // Vents (Impostors + Engineers; blocked for Engineers during Comms)
@@ -1538,8 +1584,13 @@ export function tick(state, context = {}) {
     return { state: { ...resumed, lastTickAt: now, lastSnapshotAt: now, dirty: false }, changed: true };
   }
 
-  // Sabotage timer expiry (NEVER ends game in dev mode!)
+  // Sabotage timer expiry (ends game for Impostors when ENABLE_WIN_CONDITIONS is true)
   if (sabotage && sabotage.endsAt > 0 && now >= sabotage.endsAt) {
+    const expiredType = sabotage.type;
+    if (ENABLE_WIN_CONDITIONS && (expiredType === "reactor" || expiredType === "o2")) {
+      const reason = expiredType === "reactor" ? "Reactor melted down" : "Oxygen depleted";
+      return { state: applyWinIfNeeded({ ...state, sabotage: null }, { winner: "impostor", reason }), changed: true };
+    }
     sabotage = null;
     bannerText = "Sabotage timer expired";
     bannerUntil = now + 3500;
@@ -1770,7 +1821,7 @@ export function getPublicState(state, viewerId) {
       inVent: Boolean(p.ventId),
       invisible: isInvisible,
       shielded: Boolean(p.shieldedUntil > now && (!viewerIsImpostor || state.settings.guardianAngelVisibleToImpostors || isSelf)),
-      role: state.phase !== "lobby" && (isSelf || (viewerIsImpostor && isImp)) ? p.role : null,
+      role: state.phase !== "lobby" && (state.phase === "ended" || isSelf || (viewerIsImpostor && isImp)) ? p.role : null,
       isImpostorTeam: state.phase !== "lobby" && viewerIsImpostor && isImp,
       // Self-only private fields
       pickedRole: TEST_MODE && isSelf ? p.pickedRole : undefined,
@@ -1841,6 +1892,7 @@ export function getPublicState(state, viewerId) {
     ownerId: state.ownerId,
     testMode: TEST_MODE,
     enableWinConditions: ENABLE_WIN_CONDITIONS,
+    winResult: state.winResult || null,
     settings: state.settings,
     matchNumber: state.matchNumber,
     youId: viewerId,
@@ -1880,7 +1932,7 @@ export function onPlayerLeave(state, playerId) {
   const nextInputs = { ...state.inputs };
   delete nextInputs[playerId];
   return {
-    state: {
+    state: applyWinIfNeeded({
       ...state,
       inputs: nextInputs,
       players: state.players.map((p) =>
@@ -1900,6 +1952,6 @@ export function onPlayerLeave(state, playerId) {
           : p,
       ),
       dirty: true,
-    },
+    }),
   };
 }

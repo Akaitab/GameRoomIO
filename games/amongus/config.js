@@ -2,8 +2,8 @@
 // Plain JS, zero external dependencies, zero DOM/Node APIs.
 
 // Development mode flags:
-export const ENABLE_WIN_CONDITIONS = false;
-export const TEST_MODE = true; // TEST_MODE: set to false to hide Test Tools and disable server test handlers
+export const ENABLE_WIN_CONDITIONS = true;
+export const TEST_MODE = false; // TEST_MODE: set to false to hide Test Tools and disable server test handlers
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 16;
