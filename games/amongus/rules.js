@@ -365,6 +365,7 @@ function computeTaskProgress(players) {
   let done = 0;
   for (const p of players) {
     if (IMPOSTOR_ROLES.includes(p.role)) continue;
+    if (p.isBot || p.connected === false) continue;
     for (const t of p.tasks || []) {
       total++;
       if (t.done) done++;
@@ -1848,7 +1849,11 @@ export function getPublicState(state, viewerId) {
     players: publicPlayers,
     bodies: visibleBodies,
     evidence: state.evidence.filter((e) => canSeePoint(e.x, e.y)),
-    alerts: state.alerts.filter((a) => a.type !== "noisemaker" || !viewerIsImpostor || a.includeImpostors),
+    alerts: state.alerts.filter((a) => {
+      if (a.type !== "noisemaker") return true;
+      if (commsDown) return false;
+      return !viewerIsImpostor || a.includeImpostors;
+    }),
     visualEffects: state.visualEffects,
     sabotage: state.sabotage
       ? {
@@ -1879,7 +1884,20 @@ export function onPlayerLeave(state, playerId) {
       ...state,
       inputs: nextInputs,
       players: state.players.map((p) =>
-        p.id === playerId ? { ...p, connected: false, moving: false, vx: 0, vy: 0 } : p,
+        p.id === playerId
+          ? {
+              ...p,
+              connected: false,
+              moving: false,
+              vx: 0,
+              vy: 0,
+              ventId: null,
+              ventUntil: 0,
+              watchingCams: false,
+              inAdmin: false,
+              vitalsActive: false,
+            }
+          : p,
       ),
       dirty: true,
     },

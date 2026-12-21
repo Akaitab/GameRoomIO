@@ -197,3 +197,83 @@ test("high-frequency input is silent and tickRealtime advances positions", () =>
   assert.ok(c1Snap);
   assert.ok((c1Snap.message.state || c1Snap.message.game.state).players[0].x > before);
 });
+
+test("Shapeshifter cooldown starts on unshift and auto-expiry, and exposes isShifted", () => {
+  let state = createInitialState(makePlayers(2), { shapeshifterCooldown: 10, shapeshifterDuration: 5 }, { now: 1000, ownerId: "p1" });
+  state = reduce(state, { name: "pick_role", from: "p1", data: { role: "shapeshifter" } }, { ownerId: "p1", now: 1100 }).state;
+  state = reduce(state, { name: "pick_role", from: "p2", data: { role: "crewmate" } }, { ownerId: "p1", now: 1150 }).state;
+  state = reduce(state, { name: "start_match", from: "p1", data: {} }, { ownerId: "p1", now: 1200 }).state;
+
+  // Shift into p2
+  state = reduce(state, { name: "ability_shift", from: "p1", data: { targetId: "p2" } }, { ownerId: "p1", now: 2000 }).state;
+  let pub = getPublicState(state, "p1", { now: 2100 });
+  assert.equal(pub.players.find((x) => x.id === "p1").isShifted, true);
+
+  // Manual unshift triggers cooldown
+  state = reduce(state, { name: "ability_shift", from: "p1", data: { targetId: null } }, { ownerId: "p1", now: 3000 }).state;
+  pub = getPublicState(state, "p1", { now: 3100 });
+  const me = pub.players.find((x) => x.id === "p1");
+  assert.equal(me.isShifted, false);
+  assert.ok(me.shiftCdMs > 9000, "unshift should start shapeshift cooldown");
+  assert.throws(() => reduce(state, { name: "ability_shift", from: "p1", data: { targetId: "p2" } }, { ownerId: "p1", now: 4000 }), /cooldown/i);
+
+  // Re-shift after cooldown expires and let duration auto-expire
+  state = reduce(state, { name: "ability_shift", from: "p1", data: { targetId: "p2" } }, { ownerId: "p1", now: 18_500 }).state;
+  state = tick(state, { now: 50_000 }).state;
+  pub = getPublicState(state, "p1", { now: 50_100 });
+  const after = pub.players.find((x) => x.id === "p1");
+  assert.equal(after.isShifted, false);
+  assert.ok(after.shiftCdMs > 9000, "auto-expiry should start shapeshift cooldown");
+});
+
+test("Comms sabotage suppresses Noisemaker alerts and onPlayerLeave releases cams/vents", () => {
+  let state = createInitialState(makePlayers(2), { noisemakerAlertImpostors: true, noisemakerAlertDuration: 10 }, { now: 1000, ownerId: "p1" });
+  state = reduce(state, { name: "start_match", from: "p1", data: {} }, { ownerId: "p1", now: 1200 }).state;
+  // Inject a noisemaker alert & active Comms sabotage
+  state = {
+    ...state,
+    alerts: [{ id: "nm_1", type: "noisemaker", playerId: "p2", x: 100, y: 100, includeImpostors: true, until: 20_000 }],
+    sabotage: { type: "comms", startedAt: 1500, endsAt: 0 },
+  };
+  const pubComms = getPublicState(state, "p2", { now: 2000 });
+  assert.equal(pubComms.alerts.filter((a) => a.type === "noisemaker").length, 0, "Comms must suppress Noisemaker alerts");
+
+  state = { ...state, sabotage: null };
+  const pubClear = getPublicState(state, "p2", { now: 2000 });
+  assert.equal(pubClear.alerts.filter((a) => a.type === "noisemaker").length, 1, "Noisemaker alert visible when Comms is clear");
+
+  // Watching cams / admin / vent clears on disconnect
+  state = {
+    ...state,
+    players: state.players.map((p) =>
+      p.id === "p1" ? { ...p, watchingCams: true, inAdmin: true, vitalsActive: true, ventId: "v_medbay" } : p,
+    ),
+  };
+  state = amongUsGame.onPlayerLeave(state, "p1").state;
+  const left = state.players.find((p) => p.id === "p1");
+  assert.equal(left.connected, false);
+  assert.equal(left.watchingCams, false);
+  assert.equal(left.inAdmin, false);
+  assert.equal(left.vitalsActive, false);
+  assert.equal(left.ventId, null);
+});
+
+test("task_complete stops clear_asteroids visual effect immediately", () => {
+  let state = createInitialState(makePlayers(2), {}, { now: 1000, ownerId: "p1" });
+  state = reduce(state, { name: "pick_role", from: "p1", data: { role: "crewmate" } }, { ownerId: "p1", now: 1100 }).state;
+  state = reduce(state, { name: "pick_role", from: "p2", data: { role: "impostor" } }, { ownerId: "p1", now: 1150 }).state;
+  state = reduce(state, { name: "start_match", from: "p1", data: {} }, { ownerId: "p1", now: 1200 }).state;
+
+  const ast = SKELD_MAP.tasks.find((t) => t.id === "clear_asteroids");
+  state = {
+    ...state,
+    players: state.players.map((p) =>
+      p.id === "p1" ? { ...p, x: ast.x, y: ast.y, tasks: [{ id: "clear_asteroids", done: false, startedAt: 0 }] } : p,
+    ),
+  };
+  state = reduce(state, { name: "task_start", from: "p1", data: { taskId: "clear_asteroids" } }, { ownerId: "p1", now: 2000 }).state;
+  assert.ok(state.visualEffects.some((v) => v.type === "clear_asteroids"), "visual effect starts on task_start");
+
+  state = reduce(state, { name: "task_complete", from: "p1", data: { taskId: "clear_asteroids" } }, { ownerId: "p1", now: 3000 }).state;
+  assert.equal(state.visualEffects.some((v) => v.type === "clear_asteroids"), false, "visual effect stops immediately on task_complete");
+});
