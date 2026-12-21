@@ -64,8 +64,16 @@ export function createUI(handlers) {
     voteCambioBadge: byId("vote-cambio-badge"),
     startAmongusBtn: byId("start-amongus-btn"),
     voteAmongusBadge: byId("vote-amongus-badge"),
+    startConvergenceBtn: byId("start-convergence-btn"),
+    voteConvergenceBadge: byId("vote-convergence-badge"),
     gameStageBar: byId("game-stage-bar"),
     activeGameBadge: byId("active-game-badge"),
+    inGameSettingsBtn: byId("in-game-settings-btn"),
+    inGameSettingsModal: byId("in-game-settings-modal"),
+    inGameSettingsTitle: byId("in-game-settings-title"),
+    inGameSettingsMeta: byId("in-game-settings-meta"),
+    inGameSettingsClose: byId("in-game-settings-close"),
+    inGameLeaveBtn: byId("in-game-leave-btn"),
     backToLobbyBtn: byId("back-to-lobby-btn"),
     gameHost: byId("game-host"),
     appRoot: document.querySelector(".app"),
@@ -187,6 +195,8 @@ export function createUI(handlers) {
     currentYouId = null;
     currentOwnerId = null;
     connected = false;
+    if (elements.inGameSettingsBtn) elements.inGameSettingsBtn.hidden = true;
+    if (elements.inGameSettingsModal) elements.inGameSettingsModal.hidden = true;
     elements.lobbyScreen.classList.remove("is-in-game", "is-chat-open", "is-pictorial");
     chat.setEnabled(false);
     document.title = "Game Room";
@@ -237,6 +247,7 @@ export function createUI(handlers) {
     const canStartDraw = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const canStartCambio = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const canStartAmongus = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
+    const canStartConvergence = isOwner && count >= 2 && count <= PROTOCOL.MAX_PLAYERS;
     const votes = room.gameVotes && typeof room.gameVotes === "object" ? room.gameVotes : {};
 
     elements.startBluffBtn.hidden = false;
@@ -261,6 +272,11 @@ export function createUI(handlers) {
     elements.startAmongusBtn.hidden = false;
     elements.startAmongusBtn.disabled = isOwner ? (!canStartAmongus || !connected) : !connected;
     elements.startAmongusBtn.dataset.mode = isOwner ? "start" : "vote";
+    if (elements.startConvergenceBtn) {
+      elements.startConvergenceBtn.hidden = false;
+      elements.startConvergenceBtn.disabled = isOwner ? (!canStartConvergence || !connected) : !connected;
+      elements.startConvergenceBtn.dataset.mode = isOwner ? "start" : "vote";
+    }
 
     const bluffVotes = Array.isArray(votes.bluff) ? votes.bluff.length : 0;
     const imposterVotes = Array.isArray(votes.imposter) ? votes.imposter.length : 0;
@@ -268,12 +284,14 @@ export function createUI(handlers) {
     const drawVotes = Array.isArray(votes.draw) ? votes.draw.length : 0;
     const cambioVotes = Array.isArray(votes.cambio) ? votes.cambio.length : 0;
     const amongusVotes = Array.isArray(votes.amongus) ? votes.amongus.length : 0;
+    const convergenceVotes = Array.isArray(votes.convergence) ? votes.convergence.length : 0;
     elements.startBluffBtn.style.order = String(-bluffVotes);
     elements.startImposterBtn.style.order = String(-imposterVotes);
     elements.startMafiaBtn.style.order = String(-mafiaVotes);
     elements.startDrawBtn.style.order = String(-drawVotes);
     elements.startCambioBtn.style.order = String(-cambioVotes);
     elements.startAmongusBtn.style.order = String(-amongusVotes);
+    if (elements.startConvergenceBtn) elements.startConvergenceBtn.style.order = String(-convergenceVotes);
 
     syncTileVotes(elements.startBluffBtn, elements.voteBluffBadge, votes.bluff, youId);
     syncTileVotes(elements.startImposterBtn, elements.voteImposterBadge, votes.imposter, youId);
@@ -281,6 +299,7 @@ export function createUI(handlers) {
     syncTileVotes(elements.startDrawBtn, elements.voteDrawBadge, votes.draw, youId);
     syncTileVotes(elements.startCambioBtn, elements.voteCambioBadge, votes.cambio, youId);
     syncTileVotes(elements.startAmongusBtn, elements.voteAmongusBadge, votes.amongus, youId);
+    if (elements.startConvergenceBtn && elements.voteConvergenceBadge) syncTileVotes(elements.startConvergenceBtn, elements.voteConvergenceBadge, votes.convergence, youId);
 
     elements.lobbyGameHint.textContent = isOwner
       ? "Choose a game to start"
@@ -302,6 +321,8 @@ export function createUI(handlers) {
     elements.gameHost.replaceChildren();
     elements.gameHost.hidden = true;
     elements.gameStageBar.hidden = true;
+    if (elements.inGameSettingsBtn) elements.inGameSettingsBtn.hidden = true;
+    if (elements.inGameSettingsModal) elements.inGameSettingsModal.hidden = true;
     elements.lobbyScreen.classList.remove("is-in-game", "is-chat-open", "is-pictorial");
   }
 
@@ -328,6 +349,13 @@ export function createUI(handlers) {
     elements.lobbyScreen.classList.add("is-in-game");
     elements.lobbyScreen.classList.toggle("is-pictorial", mod.id === "draw");
     elements.activeGameBadge.textContent = `Playing ${mod.title || mod.id}`;
+    if (elements.inGameSettingsBtn) elements.inGameSettingsBtn.hidden = false;
+    if (elements.inGameSettingsTitle) elements.inGameSettingsTitle.textContent = `${mod.title || mod.id} Settings`;
+    if (elements.inGameSettingsMeta) {
+      elements.inGameSettingsMeta.textContent = currentYouId === currentOwnerId
+        ? "Host options: you can force-end the match for everyone or leave the room."
+        : "Leave the room to return to the home screen.";
+    }
     elements.backToLobbyBtn.hidden = currentYouId !== currentOwnerId;
     if (room) document.title = `${mod.title || mod.id} | Room ${room.code}`;
 
@@ -608,8 +636,45 @@ export function createUI(handlers) {
       handlers.onStartGame("amongus");
     }
   });
+  if (elements.startConvergenceBtn) {
+    elements.startConvergenceBtn.addEventListener("click", () => {
+      if (elements.startConvergenceBtn.dataset.mode === "vote") {
+        handlers.onVoteGame("convergence");
+      } else {
+        handlers.onStartGame("convergence");
+      }
+    });
+  }
 
+  const closeInGameSettings = () => {
+    if (elements.inGameSettingsModal) elements.inGameSettingsModal.hidden = true;
+  };
+  if (elements.inGameSettingsBtn) {
+    elements.inGameSettingsBtn.addEventListener("click", () => {
+      if (elements.inGameSettingsModal) elements.inGameSettingsModal.hidden = false;
+    });
+  }
+  if (elements.inGameSettingsClose) {
+    elements.inGameSettingsClose.addEventListener("click", closeInGameSettings);
+  }
+  if (elements.inGameSettingsModal) {
+    elements.inGameSettingsModal.addEventListener("click", (ev) => {
+      if (ev.target === elements.inGameSettingsModal) closeInGameSettings();
+    });
+  }
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && elements.inGameSettingsModal && !elements.inGameSettingsModal.hidden) {
+      closeInGameSettings();
+    }
+  });
+  if (elements.inGameLeaveBtn) {
+    elements.inGameLeaveBtn.addEventListener("click", () => {
+      closeInGameSettings();
+      handlers.onLeave();
+    });
+  }
   elements.backToLobbyBtn.addEventListener("click", () => {
+    closeInGameSettings();
     handlers.onStopGame();
   });
 

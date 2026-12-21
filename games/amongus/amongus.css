@@ -700,3 +700,168 @@ body.au-active .au-root {
   flex-shrink: 0;
   padding: 6px 12px;
 }
+
+
+/* ============================================================================
+   Mobile-friendly Among Us controls, HUD, modals, and touch hygiene
+   ============================================================================ */
+.au-root,
+.au-canvas,
+.au-joystick,
+.au-joystick-knob,
+.au-action-btns,
+.au-act-btn,
+.au-icon-act,
+.au-map-icon-btn {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.au-modal-backdrop {
+  padding:
+    max(10px, env(safe-area-inset-top, 10px))
+    max(10px, env(safe-area-inset-right, 10px))
+    max(10px, env(safe-area-inset-bottom, 10px))
+    max(10px, env(safe-area-inset-left, 10px));
+}
+
+.au-modal,
+.au-task-modal,
+.au-map-modal {
+  max-width: 96vw;
+  max-height: 92dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 720px) {
+  .au-hud-top {
+    top: max(6px, env(safe-area-inset-top, 6px));
+    left: max(6px, env(safe-area-inset-left, 6px));
+    right: max(6px, env(safe-area-inset-right, 6px));
+    padding-right: 52px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .au-hud-group {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .au-pill {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  .au-taskbar-wrap {
+    width: 118px;
+    height: 18px;
+  }
+
+  .au-taskbar-label {
+    font-size: 9px;
+  }
+
+  .au-tasklist {
+    top: max(46px, calc(env(safe-area-inset-top, 0px) + 46px));
+    left: max(6px, env(safe-area-inset-left, 6px));
+    max-width: 152px;
+    font-size: 10px;
+    padding: 6px 8px;
+  }
+
+  .au-hud-bottom {
+    left: max(8px, env(safe-area-inset-left, 8px));
+    right: max(8px, env(safe-area-inset-right, 8px));
+    bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .au-joystick {
+    width: 98px;
+    height: 98px;
+    flex: 0 0 98px;
+  }
+
+  .au-joystick-knob {
+    width: 40px;
+    height: 40px;
+  }
+
+  .au-action-btns {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    max-width: calc(100vw - 124px);
+  }
+
+  .au-icon-act,
+  .au-kill-act,
+  .au-report-act,
+  .au-use-act {
+    width: 58px;
+    height: 58px;
+    min-width: 58px;
+    min-height: 58px;
+  }
+
+  .au-icon-act-label {
+    font-size: 9px;
+  }
+
+  .au-act-btn {
+    padding: 8px 10px;
+    font-size: 11px;
+    min-height: 40px;
+  }
+
+  .au-map-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .au-meeting-grid,
+  .au-cam-grid,
+  .au-admin-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .au-test-drawer {
+    max-width: 92vw;
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+
+  .au-vote-card {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .au-vote-side-btn {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .au-joystick {
+    width: 86px;
+    height: 86px;
+    flex: 0 0 86px;
+  }
+
+  .au-icon-act,
+  .au-kill-act,
+  .au-report-act,
+  .au-use-act {
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    min-height: 52px;
+  }
+}

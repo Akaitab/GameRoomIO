@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="./games/draw/draw.css">
   <link rel="stylesheet" href="./games/cambio/cambio.css">
   <link rel="stylesheet" href="./games/amongus/amongus.css">
+  <link rel="stylesheet" href="./games/convergence/convergence.css">
 </head>
 <body>
   <div class="app is-home">
@@ -195,13 +196,39 @@
               <span class="game-tile-meta">2–16 players</span>
               <span id="vote-amongus-badge" class="game-vote-badge" hidden>▲ 0</span>
             </button>
+            <button id="start-convergence-btn" class="game-tile" type="button" aria-label="Start Convergence">
+              <svg class="game-tile-logo" viewBox="0 0 100 100" aria-hidden="true">
+                <rect width="100" height="100" rx="18" fill="#0b1120"/>
+                <circle cx="30" cy="34" r="10" fill="none" stroke="#22d3ee" stroke-width="4"/>
+                <circle cx="70" cy="34" r="10" fill="none" stroke="#94a3b8" stroke-width="4"/>
+                <line x1="36" y1="42" x2="50" y2="66" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"/>
+                <line x1="64" y1="42" x2="50" y2="66" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+                <circle cx="50" cy="70" r="11" fill="#22d3ee"/>
+              </svg>
+              <span class="game-tile-title">Convergence</span>
+              <span class="game-tile-meta">2–16 players</span>
+              <span id="vote-convergence-badge" class="game-vote-badge" hidden>▲ 0</span>
+            </button>
           </div>
         </div>
 
         <div id="game-stage-bar" class="game-stage-bar" hidden>
-          <span id="active-game-badge" class="pill" data-state="online">Playing Bluff</span>
-          <div class="game-stage-actions">
-            <button id="back-to-lobby-btn" class="btn btn-force-end" type="button" hidden>Force End Game</button>
+          <span id="active-game-badge" class="pill" data-state="online">Playing</span>
+        </div>
+
+        <button id="in-game-settings-btn" class="in-game-settings-btn" type="button" aria-label="Game settings" title="Settings" hidden>⚙</button>
+
+        <div id="in-game-settings-modal" class="in-game-settings-backdrop" role="dialog" aria-modal="true" aria-labelledby="in-game-settings-title" hidden>
+          <div class="in-game-settings-card">
+            <div class="in-game-settings-head">
+              <h2 id="in-game-settings-title">Game Settings</h2>
+              <button id="in-game-settings-close" class="in-game-settings-close" type="button" aria-label="Close settings">✕</button>
+            </div>
+            <p id="in-game-settings-meta" class="in-game-settings-meta"></p>
+            <div class="in-game-settings-actions">
+              <button id="back-to-lobby-btn" class="btn btn-force-end" type="button" hidden>Force End Game</button>
+              <button id="in-game-leave-btn" class="btn btn-ghost" type="button">Leave Game</button>
+            </div>
           </div>
         </div>
 

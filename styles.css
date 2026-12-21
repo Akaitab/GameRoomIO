@@ -1562,3 +1562,252 @@ button {
 .lobby.is-in-game.is-pictorial .lobby-grid {
   grid-template-columns: minmax(0, 1fr) !important;
 }
+
+
+/* ============================================================================
+   Full-screen game mode: hide chrome & chat outside lobby, add corner Settings
+   ============================================================================ */
+.app:has(.lobby.is-in-game) {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  z-index: 20;
+}
+
+.app:has(.lobby.is-in-game) .topbar,
+.lobby.is-in-game .game-stage-bar,
+.lobby.is-in-game .chat-card,
+.lobby.is-in-game .players-card,
+.lobby.is-in-game .lobby-code-card,
+.lobby.is-in-game .lobby-game-bar,
+.lobby.is-in-game #reconnect-banner {
+  display: none !important;
+}
+
+.app:has(.lobby.is-in-game) main,
+.lobby.is-in-game {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  gap: 0;
+}
+
+.lobby.is-in-game .lobby-grid {
+  display: block !important;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+}
+
+.lobby.is-in-game .game-host {
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  overflow: auto;
+}
+
+/* Leave room for floating Settings gear in Among Us top-right HUD */
+.lobby.is-in-game .au-hud-top {
+  margin-right: 48px;
+}
+
+.in-game-settings-btn {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top, 10px));
+  right: max(10px, env(safe-area-inset-right, 10px));
+  z-index: 950;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+  font-size: 19px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.in-game-settings-btn:hover {
+  background: rgba(30, 41, 59, 0.92);
+  transform: scale(1.06);
+}
+
+.in-game-settings-btn[hidden] {
+  display: none !important;
+}
+
+.in-game-settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(2, 6, 23, 0.65);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.in-game-settings-backdrop[hidden] {
+  display: none !important;
+}
+
+.in-game-settings-card {
+  width: min(360px, 100%);
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+.in-game-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.in-game-settings-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.in-game-settings-close {
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.in-game-settings-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.in-game-settings-meta {
+  margin: 0 0 18px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: #94a3b8;
+}
+
+.in-game-settings-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.in-game-settings-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+
+/* ============================================================================
+   Mobile-friendly global defaults (touch, safe areas, no zoom/overscroll)
+   ============================================================================ */
+html,
+body {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+.lobby.is-in-game .au-hud-top {
+  padding-right: 54px;
+}
+
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .btn,
+  button.game-tile {
+    touch-action: manipulation;
+  }
+
+  .in-game-settings-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 21px;
+  }
+}
+
+@media (max-width: 680px) {
+  .app:not(:has(.lobby.is-in-game)) {
+    padding:
+      max(10px, env(safe-area-inset-top, 10px))
+      max(10px, env(safe-area-inset-right, 10px))
+      max(16px, env(safe-area-inset-bottom, 16px))
+      max(10px, env(safe-area-inset-left, 10px));
+  }
+
+  .lobby-games-row {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .game-tile {
+    min-width: 0 !important;
+    width: 100% !important;
+    padding: 12px 8px !important;
+  }
+
+  .game-tile-logo {
+    width: 56px !important;
+    height: 56px !important;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chat-card {
+    max-height: 46dvh;
+  }
+
+  .lobby.is-in-game .game-host {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .in-game-settings-card {
+    padding: 16px;
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+
+  .in-game-settings-actions .btn {
+    min-height: 46px;
+  }
+}
