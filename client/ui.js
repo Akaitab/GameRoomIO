@@ -66,6 +66,8 @@ export function createUI(handlers) {
     voteAmongusBadge: byId("vote-amongus-badge"),
     startConvergenceBtn: byId("start-convergence-btn"),
     voteConvergenceBadge: byId("vote-convergence-badge"),
+    startCodenamesBtn: byId("start-codenames-btn"),
+    voteCodenamesBadge: byId("vote-codenames-badge"),
     gameStageBar: byId("game-stage-bar"),
     activeGameBadge: byId("active-game-badge"),
     inGameSettingsBtn: byId("in-game-settings-btn"),
@@ -285,6 +287,7 @@ export function createUI(handlers) {
     const cambioVotes = Array.isArray(votes.cambio) ? votes.cambio.length : 0;
     const amongusVotes = Array.isArray(votes.amongus) ? votes.amongus.length : 0;
     const convergenceVotes = Array.isArray(votes.convergence) ? votes.convergence.length : 0;
+    const codenamesVotes = Array.isArray(votes.codenames) ? votes.codenames.length : 0;
     elements.startBluffBtn.style.order = String(-bluffVotes);
     elements.startImposterBtn.style.order = String(-imposterVotes);
     elements.startMafiaBtn.style.order = String(-mafiaVotes);
@@ -292,6 +295,7 @@ export function createUI(handlers) {
     elements.startCambioBtn.style.order = String(-cambioVotes);
     elements.startAmongusBtn.style.order = String(-amongusVotes);
     if (elements.startConvergenceBtn) elements.startConvergenceBtn.style.order = String(-convergenceVotes);
+    if (elements.startCodenamesBtn) elements.startCodenamesBtn.style.order = String(-codenamesVotes);
 
     syncTileVotes(elements.startBluffBtn, elements.voteBluffBadge, votes.bluff, youId);
     syncTileVotes(elements.startImposterBtn, elements.voteImposterBadge, votes.imposter, youId);
@@ -300,6 +304,7 @@ export function createUI(handlers) {
     syncTileVotes(elements.startCambioBtn, elements.voteCambioBadge, votes.cambio, youId);
     syncTileVotes(elements.startAmongusBtn, elements.voteAmongusBadge, votes.amongus, youId);
     if (elements.startConvergenceBtn && elements.voteConvergenceBadge) syncTileVotes(elements.startConvergenceBtn, elements.voteConvergenceBadge, votes.convergence, youId);
+    if (elements.startCodenamesBtn && elements.voteCodenamesBadge) syncTileVotes(elements.startCodenamesBtn, elements.voteCodenamesBadge, votes.codenames, youId);
 
     elements.lobbyGameHint.textContent = isOwner
       ? "Choose a game to start"
@@ -642,6 +647,15 @@ export function createUI(handlers) {
         handlers.onVoteGame("convergence");
       } else {
         handlers.onStartGame("convergence");
+      }
+    });
+  }
+  if (elements.startCodenamesBtn) {
+    elements.startCodenamesBtn.addEventListener("click", () => {
+      if (elements.startCodenamesBtn.dataset.mode === "vote") {
+        handlers.onVoteGame("codenames");
+      } else {
+        handlers.onStartGame("codenames");
       }
     });
   }

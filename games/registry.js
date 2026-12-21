@@ -8,6 +8,7 @@ import { drawGame } from "./draw/index.js";
 import { cambioGame } from "./cambio/index.js";
 import { amongUsGame } from "./amongus/index.js";
 import { convergenceGame } from "./convergence/index.js";
+import { codenamesGame } from "./codenames/index.js";
 
 /** @type {Readonly<Record<string, import("./README.md").GameModule>>} */
 export const gameRegistry = Object.freeze({
@@ -18,4 +19,5 @@ export const gameRegistry = Object.freeze({
   [cambioGame.id]: cambioGame,
   [amongUsGame.id]: amongUsGame,
   [convergenceGame.id]: convergenceGame,
+  [codenamesGame.id]: codenamesGame,
 });
