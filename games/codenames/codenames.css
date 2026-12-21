@@ -942,3 +942,29 @@
     flex-direction: column;
   }
 }
+
+.cn-my-role {
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.cn-my-role.is-spy {
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+}
+
+.cn-my-role.is-op {
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.38);
+  color: #e2e8f0;
+}
+
+.cn-win-points {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #fde68a;
+}

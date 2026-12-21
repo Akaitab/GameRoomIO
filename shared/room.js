@@ -292,9 +292,15 @@ export function createRoomHost(options = {}) {
   }
 
   function maybeAwardPoints(room, out) {
-    if (!room.game || !room.game.active || !room.game.state || room.game.pointsAwarded) return;
+    if (!room.game || !room.game.active || !room.game.state) return;
     const state = room.game.state;
-    if (state.phase !== "finished") return;
+    if (room.game.id === "codenames") {
+      if (state.phase !== "ended" || !state.winner) return;
+      if (room.game.pointsAwardedRound === state.roundNumber) return;
+    } else {
+      if (room.game.pointsAwarded) return;
+      if (state.phase !== "finished") return;
+    }
 
     const awards = [];
     if (room.game.id === "bluff" && Array.isArray(state.rankings)) {
@@ -337,9 +343,19 @@ export function createRoomHost(options = {}) {
         const gain = ptsByRank[entry.rank] || 0;
         if (gain > 0) awards.push({ playerId: entry.playerId, gain });
       }
+    } else if (room.game.id === "codenames" && state.winner) {
+      for (const p of Object.values(state.players || {})) {
+        if (p.team === state.winner) {
+          awards.push({ playerId: p.id, gain: 3 });
+        }
+      }
     }
 
-    room.game.pointsAwarded = true;
+    if (room.game.id === "codenames") {
+      room.game.pointsAwardedRound = state.roundNumber;
+    } else {
+      room.game.pointsAwarded = true;
+    }
     if (awards.length === 0) return;
 
     const summary = [];

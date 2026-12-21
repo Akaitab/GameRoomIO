@@ -140,7 +140,7 @@ export const codenamesUI = {
 
     // Header
     const header = el("header", "cn-menu-header");
-    header.appendChild(el("div", "cn-menu-badge", "2 TEAMS · 5×5 GRID"));
+    header.appendChild(el("div", "cn-menu-badge", state.coopMode ? "CO-OP (1 TEAM) · 5×5 GRID" : "2 TEAMS · 5×5 GRID"));
     header.appendChild(el("h1", "cn-title", "Codenames"));
     header.appendChild(
       el(
@@ -323,7 +323,7 @@ export const codenamesUI = {
     const center = el("div", "cn-turn-center");
     if (state.phase === "ended") {
       center.appendChild(
-        el("div", `cn-turn-pill is-${state.winner || "neutral"}`, `${teamLabel(state.winner)} Wins`)
+        el("div", `cn-turn-pill is-${state.winner || "neutral"}`, `${teamLabel(state.winner)} Wins · +3 pts`)
       );
     } else {
       const roleWord = state.phase === "clue" ? "Spymaster" : "Operatives";
@@ -335,6 +335,15 @@ export const codenamesUI = {
           `${teamLabel(state.currentTeam)} · ${roleWord} ${actionWord}`
         )
       );
+      if (state.youRole) {
+        center.appendChild(
+          el(
+            "span",
+            `cn-my-role ${state.youRole === "spymaster" ? "is-spy" : "is-op"}`,
+            state.youRole === "spymaster" ? "SPYMASTER" : "OPERATIVE"
+          )
+        );
+      }
       if (state.turnDeadline) {
         const timerEl = el("span", "cn-timer", "");
         timerEl.dataset.cnTimer = "true";
@@ -353,6 +362,16 @@ export const codenamesUI = {
     if (state.phase === "ended") {
       const winBanner = el("div", `cn-win-banner is-${state.winner}`);
       winBanner.appendChild(el("div", "cn-win-title", winReasonText(state)));
+      const otherLabel = state.winner === "red" ? "Blue Team" : "Red Team";
+      winBanner.appendChild(
+        el(
+          "div",
+          "cn-win-points",
+          state.coopMode
+            ? `${teamLabel(state.winner)}: +3 pts each`
+            : `${teamLabel(state.winner)}: +3 pts each · ${otherLabel}: 0 pts`
+        )
+      );
       const endBtns = el("div", "cn-end-actions");
       if (state.isOwner) {
         const replayBtn = el("button", "cn-btn cn-btn-primary", "Play Again");

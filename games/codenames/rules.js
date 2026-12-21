@@ -168,20 +168,7 @@ function ensureTeamRoles(players) {
     }
   }
 
-  // If one team is completely empty and we have >= 2 players, move one over.
-  if (allList.length >= 2) {
-    const red = allList.filter((x) => x.team === "red");
-    const blue = allList.filter((x) => x.team === "blue");
-    if (red.length === 0 && blue.length >= 2) {
-      const mover = blue[blue.length - 1];
-      next[mover.id].team = "red";
-      next[mover.id].role = "spymaster";
-    } else if (blue.length === 0 && red.length >= 2) {
-      const mover = red[red.length - 1];
-      next[mover.id].team = "blue";
-      next[mover.id].role = "spymaster";
-    }
-  }
+  // Keep single-team (co-op) mode intact when all players choose one team.
 
   // Ensure each non-empty team has exactly one spymaster.
   for (const team of ["red", "blue"]) {
@@ -215,18 +202,27 @@ function canPlayerGuess(state, player) {
   return ops.length === 0;
 }
 
+function getActiveTeamList(players) {
+  const list = Object.values(players).filter((p) => !p.disconnected);
+  const pool = list.length > 0 ? list : Object.values(players);
+  const teams = new Set(pool.map((p) => p.team).filter((t) => t === "red" || t === "blue"));
+  return Array.from(teams);
+}
+
 function startNewBoard(state, context = {}) {
   const now = typeof context.now === "number" ? context.now : Date.now();
   const random = typeof context.random === "function" ? context.random : Math.random;
+  const players = ensureTeamRoles(state.players);
+  const activeTeams = getActiveTeamList(players);
   const startingChoice = state.options.startingTeam;
   const startingTeam =
-    startingChoice === "red" || startingChoice === "blue"
-      ? startingChoice
-      : random() < 0.5
-        ? "red"
-        : "blue";
-
-  const players = ensureTeamRoles(state.players);
+    activeTeams.length === 1
+      ? activeTeams[0]
+      : startingChoice === "red" || startingChoice === "blue"
+        ? startingChoice
+        : random() < 0.5
+          ? "red"
+          : "blue";
   const board = buildBoard(startingTeam, random);
   const timerMs = state.options.timerSeconds > 0 ? state.options.timerSeconds * 1000 : 0;
 
@@ -254,7 +250,9 @@ function startNewBoard(state, context = {}) {
 }
 
 function advanceTurn(state, now) {
-  const nextTeam = otherTeam(state.currentTeam);
+  const activeTeams = getActiveTeamList(state.players);
+  const nextTeam =
+    activeTeams.length === 1 ? activeTeams[0] : otherTeam(state.currentTeam);
   const timerMs = state.options.timerSeconds > 0 ? state.options.timerSeconds * 1000 : 0;
   return {
     ...state,
@@ -281,14 +279,15 @@ export function createInitialState(params = {}) {
 
   const playersMap = {};
   const order = [];
+  const defaultSingleTeam = rawPlayers.length <= 2;
   rawPlayers.forEach((p, idx) => {
     const id = String(p.id);
     order.push(id);
     playersMap[id] = {
       id,
-      name: String(p.name || `Player ${idx + 1}`).slice(0, 24),
-      team: idx % 2 === 0 ? "red" : "blue",
-      role: "operative",
+      name: String(p.name || p.nickname || `Player ${idx + 1}`).slice(0, 24),
+      team: defaultSingleTeam ? "red" : idx % 2 === 0 ? "red" : "blue",
+      role: defaultSingleTeam ? (idx === 0 ? "spymaster" : "operative") : "operative",
       disconnected: Boolean(p.disconnected),
     };
   });
@@ -641,6 +640,7 @@ export function getPublicState(state, viewerId) {
     history: state.history,
     winner: state.winner,
     winReason: state.winReason,
+    coopMode: getActiveTeamList(state.players).length === 1,
     turnDeadline: state.turnDeadline,
     roundNumber: state.roundNumber,
     canGuess,

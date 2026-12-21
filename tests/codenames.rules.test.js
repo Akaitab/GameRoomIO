@@ -228,3 +228,98 @@ test("room host starts Codenames cleanly via shared/room.js contract", () => {
   assert.equal(c1Playing.message.game.state.phase, "clue");
   assert.equal(c1Playing.message.game.state.board.length, 25);
 });
+
+test("2-player default puts both players on 1 team (1 Spymaster, 1 Operative seeing 0 colors)", () => {
+  const rand = deterministicRandom(29);
+  let state = createInitialState({
+    players: makePlayers(2),
+    ownerId: "p1",
+    random: rand,
+  });
+  assert.equal(state.players.p1.team, "red");
+  assert.equal(state.players.p2.team, "red");
+  assert.equal(state.players.p1.role, "spymaster");
+  assert.equal(state.players.p2.role, "operative");
+
+  ({ state } = reduce(state, { name: CODENAMES_EVENTS.START_GAME, from: "p1", data: {} }, { random: rand }));
+  const spyView = getPublicState(state, "p1");
+  const opView = getPublicState(state, "p2");
+  assert.equal(spyView.coopMode, true);
+  assert.equal(spyView.board.every((c) => c.color !== null), true);
+  assert.equal(opView.board.every((c) => c.color === null), true);
+
+  // Neutral guess keeps turn on Red in single-team mode
+  const neutral = state.board.find((c) => c.color === "neutral");
+  ({ state } = reduce(state, { name: CODENAMES_EVENTS.GIVE_CLUE, from: "p1", data: { word: "XXXX", number: 2 } }));
+  ({ state } = reduce(state, { name: CODENAMES_EVENTS.GUESS_CARD, from: "p2", data: { index: neutral.index } }));
+  assert.equal(state.phase, "clue");
+  assert.equal(state.currentTeam, "red");
+});
+
+test("point system awards +3 points to winning team and 0 to losing team (and repeats on Play Again)", () => {
+  let t = 1000;
+  const host = createRoomHost({ now: () => t, games: gameRegistry });
+  const c1 = host.handle("c1", makeCreate("Alice"));
+  const code = c1.deliveries[0].message.room.code;
+  host.handle("c2", makeJoin(code, "Bob"));
+  host.handle("c3", makeJoin(code, "Cara"));
+  host.handle("c4", makeJoin(code, "Dan"));
+
+  host.handle("c1", makeGameStart("codenames"));
+  const startRes = host.handle("c1", makeGameEvent({ name: CODENAMES_EVENTS.START_GAME, data: {} }));
+  const c1Play = startRes.deliveries.find((d) => d.to === "c1" && d.message.type === "game:state");
+  const gs = c1Play.message.game.state;
+
+  // Put all winning logic through the active team's spymaster & operative
+  const startTeam = gs.currentTeam;
+  const otherTeam = startTeam === "red" ? "blue" : "red";
+  const spy = gs.players.find((p) => p.team === startTeam && p.role === "spymaster");
+  const op = gs.players.find((p) => p.team === startTeam && p.role === "operative");
+
+  // Map player ids to client ids
+  const clientByPlayerId = {
+    [gs.players.find((p) => p.name === "Alice").id]: "c1",
+    [gs.players.find((p) => p.name === "Bob").id]: "c2",
+    [gs.players.find((p) => p.name === "Cara").id]: "c3",
+    [gs.players.find((p) => p.name === "Dan").id]: "c4",
+  };
+
+  // Reveal all agents of starting team via spy clue + op guesses
+  const spyClient = clientByPlayerId[spy.id];
+  const opClient = clientByPlayerId[op.id];
+  const spyView = startRes.deliveries.find((d) => d.to === spyClient && d.message.type === "game:state").message.game.state;
+  const winningCards = spyView.board.filter((c) => c.color === startTeam);
+
+  host.handle(spyClient, makeGameEvent({ name: CODENAMES_EVENTS.GIVE_CLUE, data: { word: "ZZZZZ", number: "unlimited" } }));
+  let lastRes;
+  for (const card of winningCards) {
+    lastRes = host.handle(opClient, makeGameEvent({ name: CODENAMES_EVENTS.GUESS_CARD, data: { index: card.index } }));
+  }
+
+  const playersMsg = lastRes.deliveries.find((d) => d.to === "c1" && d.message.type === "players");
+  assert.ok(playersMsg, "should broadcast updated room:players with points");
+  for (const p of playersMsg.message.players) {
+    const team = gs.players.find((x) => x.id === p.id).team;
+    assert.equal(p.points, team === startTeam ? 3 : 0);
+  }
+
+  // Play Again and win another round via assassin (losing team gives 3 pts to winner)
+  const replayRes = host.handle("c1", makeGameEvent({ name: CODENAMES_EVENTS.PLAY_AGAIN, data: {} }));
+  const spy2View = replayRes.deliveries.find((d) => d.to === "c1" && d.message.type === "game:state").message.game.state;
+  const round2Team = spy2View.currentTeam;
+  const round2Winner = round2Team === "red" ? "blue" : "red";
+  const r2Spy = spy2View.players.find((p) => p.team === round2Team && p.role === "spymaster");
+  const r2Op = spy2View.players.find((p) => p.team === round2Team && p.role === "operative");
+  const r2SpyState = replayRes.deliveries.find((d) => d.to === clientByPlayerId[r2Spy.id] && d.message.type === "game:state").message.game.state;
+  const assassinCard = r2SpyState.board.find((c) => c.color === "assassin");
+
+  host.handle(clientByPlayerId[r2Spy.id], makeGameEvent({ name: CODENAMES_EVENTS.GIVE_CLUE, data: { word: "YYYYY", number: 1 } }));
+  const end2Res = host.handle(clientByPlayerId[r2Op.id], makeGameEvent({ name: CODENAMES_EVENTS.GUESS_CARD, data: { index: assassinCard.index } }));
+  const playersMsg2 = end2Res.deliveries.find((d) => d.to === "c1" && d.message.type === "players");
+  assert.ok(playersMsg2, "should award +3 again after Play Again");
+  for (const p of playersMsg2.message.players) {
+    const team = gs.players.find((x) => x.id === p.id).team;
+    const expected = (team === startTeam ? 3 : 0) + (team === round2Winner ? 3 : 0);
+    assert.equal(p.points, expected);
+  }
+});
