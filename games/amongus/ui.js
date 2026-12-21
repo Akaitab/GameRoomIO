@@ -616,7 +616,13 @@ export const amongUsUI = {
       highlightId: near ? near.id : null,
       activeSegments,
       now: frameNow,
-      zoom: state.phase === "playing" && map.id === "skeld" ? 1.55 : 1,
+      zoom: (() => {
+        const diag = Math.hypot(this._canvas.width, this._canvas.height);
+        const refDiag = state.phase === "playing" && map.id === "skeld"
+          ? Math.hypot(860, 560)
+          : Math.hypot(1120, 720);
+        return Math.min(3.0, Math.max(0.55, diag / refDiag));
+      })(),
     });
 
     // Keep open Security Cameras feeds truly LIVE with moving players!
