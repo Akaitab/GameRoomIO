@@ -57,9 +57,28 @@ export const codenamesUI = {
     this._root = root;
 
     this._timerInterval = window.setInterval(() => this._updateTimerText(), 250);
+
+    const initial = typeof callbacks.getView === "function" ? callbacks.getView() : null;
+    if (initial) {
+      this.update(initial);
+    }
+  },
+
+  showError(message) {
+    if (!this._root) return;
+    let err = this._root.querySelector(".cn-error");
+    if (!err) {
+      err = el("div", "cn-error", "");
+      this._root.prepend(err);
+    }
+    err.textContent = String(message || "");
   },
 
   render(state) {
+    return this.update(state);
+  },
+
+  update(state) {
     this._state = state;
     if (!this._root || !state) return;
 
