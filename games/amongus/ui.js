@@ -130,6 +130,8 @@ export const amongUsUI = {
   _ejectRafId: null,
   _ejectStartAt: 0,
   _ejectKey: null,
+  _introTimer: null,
+  _introOverlay: null,
   _nextStepAt: 0,
   _refs: {},
 
@@ -350,22 +352,31 @@ export const amongUsUI = {
 
     const phaseChanged = prevPhase && prevPhase !== state.phase;
 
-    // Seed / deadband-reconcile positions (FIXES jitter/rubber-banding!)
+    // Seed / smooth-reconcile positions (prevents jitter & rubber-banding!)
     for (const p of state.players) {
       if (p.x === null || p.y === null) continue;
       const existing = this._predPos.get(p.id);
       if (!existing || phaseChanged) {
-        this._predPos.set(p.id, { x: p.x, y: p.y, vx: p.vx || 0, vy: p.vy || 0, facing: p.facing, moving: p.moving });
+        this._predPos.set(p.id, {
+          x: p.x,
+          y: p.y,
+          targetX: p.x,
+          targetY: p.y,
+          vx: p.vx || 0,
+          vy: p.vy || 0,
+          facing: p.facing,
+          moving: p.moving,
+        });
       } else if (p.id === state.youId) {
         const dist = Math.hypot(p.x - existing.x, p.y - existing.y);
-        // Only hard-snap on teleport/spawn/collision mismatch (> 130px).
-        // Deadband below 55px prevents fighting local prediction on normal network ping!
-        if (dist > 130) {
+        // Only hard-snap on teleport/spawn mismatch (> 140px).
+        // Gentle nudge above 45px keeps local prediction silky smooth.
+        if (dist > 140) {
           existing.x = p.x;
           existing.y = p.y;
-        } else if (dist > 55) {
-          existing.x += (p.x - existing.x) * 0.12;
-          existing.y += (p.y - existing.y) * 0.12;
+        } else if (dist > 45) {
+          existing.x += (p.x - existing.x) * 0.08;
+          existing.y += (p.y - existing.y) * 0.08;
         }
       } else {
         existing.targetX = p.x;
@@ -375,6 +386,13 @@ export const amongUsUI = {
         existing.facing = p.facing;
         existing.moving = p.moving;
       }
+    }
+
+    // Trigger classic SHHHHH! -> Role Reveal intro when match starts
+    if (prevPhase === "lobby" && state.phase === "playing") {
+      this._showRoleIntro(state);
+    } else if (state.phase !== "playing" && this._introOverlay) {
+      this._hideRoleIntro();
     }
 
     // Apply saved dress once on lobby entry
@@ -492,6 +510,7 @@ export const amongUsUI = {
     this._joyVec = [0, 0];
     this._predPos.clear();
     this._openModal = null;
+    this._hideRoleIntro();
     if (this._root && this._root.parentNode) this._root.parentNode.removeChild(this._root);
     this._root = null;
   },
@@ -595,10 +614,10 @@ export const amongUsUI = {
           pos.moving = false;
         }
       } else {
-        // Velocity extrapolation + smooth exponential damping
-        const tx = (pos.targetX ?? p.x) + (pos.vx || 0) * dt * 0.4;
-        const ty = (pos.targetY ?? p.y) + (pos.vy || 0) * dt * 0.4;
-        const alpha = 1 - Math.exp(-16 * dt);
+        // Smooth exponential interpolation without overshoot jitter
+        const tx = pos.targetX ?? p.x;
+        const ty = pos.targetY ?? p.y;
+        const alpha = 1 - Math.exp(-12 * Math.min(dt, 0.05));
         pos.x += (tx - pos.x) * alpha;
         pos.y += (ty - pos.y) * alpha;
         pos.facing = p.facing;
@@ -911,18 +930,146 @@ export const amongUsUI = {
   },
 
 
+  _hideRoleIntro() {
+    if (this._introTimer) {
+      window.clearTimeout(this._introTimer);
+      this._introTimer = null;
+    }
+    if (this._introOverlay && this._introOverlay.parentNode) {
+      this._introOverlay.parentNode.removeChild(this._introOverlay);
+    }
+    this._introOverlay = null;
+  },
+
+  _showRoleIntro(state) {
+    this._hideRoleIntro();
+    if (!this._root) return;
+    const you = (state.players || []).find((p) => p.id === state.youId);
+    if (!you) return;
+    const role = you.role || "crewmate";
+    const isImp = IMPOSTOR_ROLES.includes(role);
+    const teamTitle = isImp ? "IMPOSTOR" : "CREWMATE";
+    const roleName = ROLE_LABELS[role] || role;
+    const roleTips = {
+      crewmate: "Finish all tasks or vote out every Impostor.",
+      engineer: "You can use vents to move around the ship.",
+      scientist: "Check Vitals remotely to spot dead bodies early.",
+      noisemaker: "Your death sends an urgent alert arrow to everyone.",
+      tracker: "Plant a tracking beacon on a suspect player.",
+      detective: "Inspect clues and interrogate players at meetings.",
+      impostor: "Sabotage systems and eliminate the Crew.",
+      shapeshifter: "Disguise yourself as another player to frame them.",
+      phantom: "Turn invisible briefly to escape or set up kills.",
+    };
+
+    const overlay = el("div", `au-intro-overlay ${isImp ? "is-imp" : "is-crew"}`);
+    overlay.setAttribute("role", "dialog");
+
+    const shh = el("div", "au-intro-shh", "SHHHHH!");
+    const roleStage = el("div", "au-intro-stage au-hidden");
+    const glow = el("div", `au-intro-glow ${isImp ? "is-imp" : "is-crew"}`);
+    const big = el("h1", `au-intro-title ${isImp ? "is-imp" : "is-crew"}`, teamTitle);
+    const rolePill = el("div", `au-intro-role-pill ${isImp ? "is-imp" : "is-crew"}`, roleName);
+    const tip = el("p", "au-intro-tip", roleTips[role] || (isImp ? "Eliminate the Crew." : "Complete your tasks."));
+
+    // Draw your bean (plus fellow Impostors if you are on the Impostor team)
+    const lineup = isImp
+      ? (state.players || []).filter((p) => IMPOSTOR_ROLES.includes(p.role) || p.id === you.id)
+      : [you];
+    const cv = el("canvas", "au-intro-canvas");
+    const count = Math.max(1, lineup.length);
+    cv.width = Math.min(640, Math.max(260, count * 130 + 60));
+    cv.height = 175;
+    const ctx = cv.getContext("2d");
+    const spacing = count === 1 ? 0 : Math.min(125, (cv.width - 100) / Math.max(1, count - 1));
+    const startX = cv.width / 2 - (spacing * (count - 1)) / 2;
+    lineup.forEach((p, idx) => {
+      const bx = startX + idx * spacing;
+      const scale = p.id === you.id ? 1.75 : 1.4;
+      drawCrewmate(ctx, bx, 108, {
+        color: p.color || "red",
+        hat: p.hat || "none",
+        outfit: p.outfit || "none",
+        facing: idx > count / 2 ? -1 : 1,
+        moving: false,
+        scale,
+      });
+      ctx.font = "800 14px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.id === you.id ? "#fef08a" : "#e2e8f0";
+      ctx.fillText(p.name || p.nickname || "Player", bx, 162);
+    });
+
+    const skipHint = el("div", "au-intro-skip", "Tap anywhere to continue");
+    roleStage.append(glow, big, rolePill, cv, tip, skipHint);
+    overlay.append(shh, roleStage);
+
+    let canSkip = false;
+    overlay.addEventListener("click", () => {
+      if (canSkip) this._hideRoleIntro();
+    });
+
+    this._root.appendChild(overlay);
+    this._introOverlay = overlay;
+
+    this._introTimer = window.setTimeout(() => {
+      if (!this._introOverlay) return;
+      shh.classList.add("au-hidden");
+      roleStage.classList.remove("au-hidden");
+      canSkip = true;
+      this._introTimer = window.setTimeout(() => {
+        this._hideRoleIntro();
+      }, 3400);
+    }, 1050);
+  },
+
   _renderEndedModal(state) {
+    this._hideRoleIntro();
     const backdrop = this._refs.modalBackdrop;
     backdrop.classList.remove("au-hidden");
     backdrop.textContent = "";
-    const card = el("div", "au-modal au-ended-card");
     const win = state.winResult || { winner: "crew", reason: "Match ended" };
     const you = (state.players || []).find((p) => p.id === state.youId);
     const youIsImp = Boolean(you && IMPOSTOR_ROLES.includes(you.role));
     const youWon = (win.winner === "impostor" && youIsImp) || (win.winner === "crew" && !youIsImp);
 
+    const card = el("div", `au-modal au-ended-card ${youWon ? "is-win" : "is-loss"}`);
     const title = el("h2", `au-ended-title ${youWon ? "is-win" : "is-loss"}`, youWon ? "VICTORY" : "DEFEAT");
-    const sub = el("p", "au-ended-reason", `${win.winner === "impostor" ? "Impostors Win" : "Crewmates Win"} — ${win.reason}`);
+    const sub = el(
+      "p",
+      "au-ended-reason",
+      `${win.winner === "impostor" ? "Impostors Win" : "Crewmates Win"} — ${win.reason}`
+    );
+
+    // Winning team bean lineup canvas
+    const winners = (state.players || []).filter((p) => {
+      const pIsImp = IMPOSTOR_ROLES.includes(p.role);
+      return win.winner === "impostor" ? pIsImp : !pIsImp;
+    });
+    const cv = el("canvas", "au-ended-canvas");
+    const count = Math.max(1, winners.length);
+    cv.width = Math.min(680, Math.max(260, count * 92 + 50));
+    cv.height = 128;
+    const ctx = cv.getContext("2d");
+    const spacing = count === 1 ? 0 : Math.min(88, (cv.width - 76) / Math.max(1, count - 1));
+    const startX = cv.width / 2 - (spacing * (count - 1)) / 2;
+    winners.forEach((p, idx) => {
+      const bx = startX + idx * spacing;
+      drawCrewmate(ctx, bx, 72, {
+        color: p.color || "red",
+        hat: p.hat || "none",
+        outfit: p.outfit || "none",
+        facing: idx > count / 2 ? -1 : 1,
+        moving: false,
+        scale: p.id === state.youId ? 1.35 : 1.15,
+      });
+      ctx.font = "700 12px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.id === state.youId ? "#fef08a" : "#f1f5f9";
+      const label = String(p.name || p.nickname || "Player").slice(0, 12);
+      ctx.fillText(label, bx, 118);
+    });
+
     const list = el("div", "au-ended-roles");
     for (const p of state.players || []) {
       const row = el("div", "au-ended-role-row");
@@ -930,11 +1077,16 @@ export const amongUsUI = {
       const col = COLORS.find((c) => c.id === p.color) || COLORS[0];
       dot.style.background = col.main;
       const name = el("span", "au-ended-name", p.name || p.nickname || "Player");
-      const role = el("span", `au-ended-role ${IMPOSTOR_ROLES.includes(p.role) ? "is-imp" : "is-crew"}`, ROLE_LABELS[p.role] || p.role || "Unknown");
+      const role = el(
+        "span",
+        `au-ended-role ${IMPOSTOR_ROLES.includes(p.role) ? "is-imp" : "is-crew"}`,
+        ROLE_LABELS[p.role] || p.role || "Unknown"
+      );
       row.append(dot, name, role);
       list.appendChild(row);
     }
-    card.append(title, sub, list);
+
+    card.append(title, sub, cv, list);
     if (state.youId === state.ownerId) {
       const btn = el("button", "au-btn au-btn-primary au-ended-btn", "Return to Lobby");
       btn.type = "button";

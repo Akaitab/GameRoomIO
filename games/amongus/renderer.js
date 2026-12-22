@@ -576,9 +576,9 @@ export function drawWorld(ctx, canvas, map, state, renderPlayers, camera, animT,
 
   const zoom = opts.zoom || 1;
   ctx.save();
-  ctx.translate(Math.round(cw / 2), Math.round(ch / 2));
+  ctx.translate(cw / 2, ch / 2);
   if (zoom !== 1) ctx.scale(zoom, zoom);
-  ctx.translate(Math.round(-camera.x), Math.round(-camera.y));
+  ctx.translate(-camera.x, -camera.y);
 
   const bgImg = map.backgroundImage ? getMapImage(map.backgroundImage) : null;
   if (bgImg) {

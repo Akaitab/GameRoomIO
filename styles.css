@@ -1831,7 +1831,8 @@ body {
 .lobby.is-in-game .game-host > .dr-root,
 .lobby.is-in-game .game-host > .uc-root,
 .lobby.is-in-game .game-host > .mf-root,
-.lobby.is-in-game .game-host > .cv-root {
+.lobby.is-in-game .game-host > .cv-root,
+.lobby.is-in-game .game-host > .cn-root {
   width: 100% !important;
   max-width: none !important;
   min-height: 100dvh !important;
@@ -1845,6 +1846,7 @@ body {
 /* Canvas games stay locked cleanly to 100dvh */
 .lobby.is-in-game .game-host > .au-root,
 .lobby.is-in-game .game-host > .bluff-root,
-.lobby.is-in-game .game-host > .cv-root {
+.lobby.is-in-game .game-host > .cv-root,
+.lobby.is-in-game .game-host > .cn-root {
   height: 100dvh !important;
 }

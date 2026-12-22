@@ -297,6 +297,9 @@ export function createRoomHost(options = {}) {
     if (room.game.id === "codenames") {
       if (state.phase !== "ended" || !state.winner) return;
       if (room.game.pointsAwardedRound === state.roundNumber) return;
+    } else if (room.game.id === "amongus") {
+      if (room.game.pointsAwarded) return;
+      if (state.phase !== "ended" || !state.winResult || !state.winResult.winner) return;
     } else {
       if (room.game.pointsAwarded) return;
       if (state.phase !== "finished") return;
@@ -328,13 +331,16 @@ export function createRoomHost(options = {}) {
         }
       }
     } else if (room.game.id === "amongus" && Array.isArray(state.players)) {
-      if (state.winner === "impostors") {
+      const impRoles = new Set(["impostor", "shapeshifter", "phantom"]);
+      const isImpPlayer = (p) => Boolean(p.isImpostorTeam) || impRoles.has(p.role);
+      const winTeam = state.winResult && state.winResult.winner;
+      if (winTeam === "impostor") {
         for (const p of state.players) {
-          if (p.role === "impostor") awards.push({ playerId: p.id, gain: 3 });
+          if (isImpPlayer(p)) awards.push({ playerId: p.id, gain: 3 });
         }
-      } else if (state.winner === "crewmates") {
+      } else if (winTeam === "crew") {
         for (const p of state.players) {
-          if (p.role !== "impostor") awards.push({ playerId: p.id, gain: 1 });
+          if (!isImpPlayer(p)) awards.push({ playerId: p.id, gain: 1 });
         }
       }
     } else if ((room.game.id === "draw" || room.game.id === "cambio") && Array.isArray(state.rankings)) {
