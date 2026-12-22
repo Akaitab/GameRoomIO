@@ -4,6 +4,7 @@
 import { createRoomController } from "./room-controller.js";
 import { createUI } from "./ui.js";
 import { gameRegistry } from "../games/registry.js";
+import { initLocalHost } from "./local-host.js";
 
 const controller = createRoomController();
 let ui = null;
@@ -94,3 +95,4 @@ registerServiceWorker();
 // If this browser has a saved room token, try to resume that player.
 // Otherwise the home screen is already visible.
 controller.boot();
+initLocalHost();

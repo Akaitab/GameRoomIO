@@ -1,17 +1,9 @@
 // The ONLY place that decides where the room server lives.
 //
-// Leave serverUrl empty to use this page's own origin (location.host).
-// That works for:
-//   - local play through the bundled server: http://192.168.x.x:3005
-//   - a deployment that puts the page and WebSocket server behind one origin
-//
-// Online deployment example:
-//   serverUrl: "wss://your-room-server.onrender.com"
-//
-// You can also put a host name without a scheme. The page protocol then
-// chooses ws:// (HTTP page) or wss:// (HTTPS page).
-//
-// serverUrl is the server origin. The WebSocket path defaults to "/ws".
+// When a friend opens the game from a phone hotspot (port 8080),
+// automatically connect to that phone's local WebSocket server (port 8081).
+// When the Android host app starts a local hotspot, it sets
+// window.__LOCAL_WS_URL__ = "ws://127.0.0.1:8081".
 
 export const config = Object.freeze({
   serverUrl: "wss://gameroomio.onrender.com",
@@ -21,6 +13,16 @@ export const config = Object.freeze({
 export function buildWebSocketUrl(serverUrl, socketPath, locationLike) {
   if (!locationLike || !locationLike.host) {
     throw new Error("No page location is available.");
+  }
+
+  // Host phone running offline hotspot mode
+  if (globalThis.__LOCAL_WS_URL__) {
+    return String(globalThis.__LOCAL_WS_URL__);
+  }
+
+  // Friend connected to the host phone's hotspot (http://<host-ip>:8080)
+  if (locationLike.protocol === "http:" && locationLike.port === "8080") {
+    return `ws://${locationLike.hostname}:8081`;
   }
 
   const securePage = locationLike.protocol === "https:";

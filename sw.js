@@ -1,7 +1,7 @@
 // Service worker: caches the complete app shell so the page opens without internet.
 // Bump CACHE_VERSION whenever a cached file changes.
 
-const CACHE_VERSION = "game-room-v62";
+const CACHE_VERSION = "game-room-v63";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -15,6 +15,7 @@ const APP_SHELL = [
   "./client/avatar.js",
   "./client/ui.js",
   "./client/chat.js",
+  "./client/local-host.js",
   "./shared/protocol.js",
   "./shared/room.js",
   "./games/registry.js",
